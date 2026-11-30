@@ -109,6 +109,10 @@ class GeneralizeConservationAreas(BaseAlgorithm):
             hole_threshold=self.hole_threshold,
             smoothing=self.smoothing,
             group_by=self.group_by,
+            coverage_cleaning=False,
+            coverage_gap_width=0.0,
+            coverage_snapping_distance=-1.0,
+            coverage_merge_strategy="max_area",
         )
         coastal_areas_gdf = coastal_generalize.execute(data=coastal_areas_gdf)
 
@@ -121,6 +125,10 @@ class GeneralizeConservationAreas(BaseAlgorithm):
             hole_threshold=self.hole_threshold,
             smoothing=self.smoothing,
             group_by=self.group_by,
+            coverage_cleaning=False,
+            coverage_gap_width=0.0,
+            coverage_snapping_distance=-1.0,
+            coverage_merge_strategy="max_area",
         )
         inland_areas_gdf = inland_generalize.execute(data=inland_areas_gdf)
 
