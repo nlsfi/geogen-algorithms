@@ -532,3 +532,27 @@ def test_polygons_to_centroid(
         check_missing_reference=False,
         algorithm=polygons_to_centroid_algorithm,
     ).run()
+
+
+def test_remove_overlap_always_keep(
+    algorithm_testdata_path: Path,
+) -> None:
+    gpkg = GeoPackagePath(algorithm_testdata_path / "remove_overlap.gpkg")
+
+    IntegrationTest(
+        input_data=TestInputData(
+            input_uri=gpkg.to_input("data_polygons"),
+            control_uri=gpkg.to_input("control_polygons_always_keep"),
+            unique_id_column="uuid",
+            reference_uris={
+                "mask": gpkg.to_input("mask"),
+            },
+        ),
+        check_missing_reference=True,
+        dummy_data_mandatory_columns=frozenset(["attribute"]),
+        algorithm=RemoveOverlap(
+            reference_key="mask",
+            always_keep_column="attribute",
+            always_keep_values=frozenset(["feature 5", "feature that splits"]),
+        ),
+    ).run()
