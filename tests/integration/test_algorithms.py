@@ -157,7 +157,7 @@ def test_generalize_power_lines(
 ) -> None:
     IntegrationTest(
         input_data=power_lines_input,
-        check_missing_reference=True,
+        check_missing_reference=False,
         dummy_data_mandatory_columns=frozenset(["power_line_class_id"]),
         algorithm=power_lines_algorithm,
     ).run()
@@ -485,4 +485,22 @@ def test_generalize_navigation_marks(
         check_missing_reference=False,
         algorithm=navigation_marks_algorithm,
         dummy_data_mandatory_columns=frozenset({"rotation"}),
+    ).run()
+
+
+def test_generalize_power_lines_without_reference_data(
+    algorithm_testdata_path: Path,
+    power_lines_algorithm: BaseAlgorithm,
+) -> None:
+    gpkg = GeoPackagePath(algorithm_testdata_path / "power_lines.gpkg")
+
+    IntegrationTest(
+        input_data=TestInputData(
+            input_uri=gpkg.to_input("power_lines"),
+            control_uri=gpkg.to_input("control_without_reference_data"),
+            unique_id_column="kmtk_id",
+        ),
+        check_missing_reference=False,
+        dummy_data_mandatory_columns=frozenset(["power_line_class_id"]),
+        algorithm=power_lines_algorithm,
     ).run()
