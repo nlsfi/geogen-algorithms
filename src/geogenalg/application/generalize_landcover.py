@@ -8,10 +8,11 @@ from typing import ClassVar, Literal
 
 from geopandas import GeoDataFrame
 from pydantic import Field
-from shapely import coverage_clean, remove_repeated_points
+from shapely import remove_repeated_points
 from shapelysmooth import chaikin_smooth
 
 from geogenalg.application import BaseAlgorithm, supports_identity
+from geogenalg.application.parameters import CoverageCleanerParameters
 from geogenalg.core.geometry import assign_nearest_z
 from geogenalg.core.parallel import in_parallel
 from geogenalg.identity import hash_duplicate_indexes, hash_index_from_old_ids
@@ -21,7 +22,7 @@ from geogenalg.split import explode_and_hash_id
 
 
 @supports_identity
-class GeneralizeLandcover(BaseAlgorithm):
+class GeneralizeLandcover(BaseAlgorithm, CoverageCleanerParameters):
     """Generalize polygon data representing a land cover class.
 
     Input should be a polygon dataset. This algorithm can process only one
@@ -58,22 +59,6 @@ class GeneralizeLandcover(BaseAlgorithm):
     """Join style used in buffer operations."""
     group_by: frozenset[str] = frozenset()
     """Column(s) whose values define the groups to be dissolved."""
-    coverage_cleaning: bool = False
-    """If True, the result will be cleaned into a polygonal coverage, i.e. any
-    overlap will be removed and small gaps removed (see
-    `coverage_gap_width`)."""
-    coverage_gap_width: float = Field(0.0, ge=0)
-    """Enclosed gaps between polygons narrower than this are merged. Depends on
-    `coverage_cleaning`."""
-    coverage_snapping_distance: float = Field(-1.0, ge=-1)
-    """Vertexes which are closer than this will be merged together. Depends on
-    `coverage_cleaning`. -1 is a special value, if set the distance will be
-    automatically calculated based on the extend of the data."""
-    coverage_merge_strategy: Literal[
-        "longest_border", "max_area", "min_area", "min_index"
-    ] = "max_area"
-    """Determines which polygon overlapping areas and gaps are merged into.
-    Depends on `coverage_cleaning`."""
 
     valid_input_geometry_types: ClassVar = {"Polygon"}
 
@@ -140,13 +125,7 @@ class GeneralizeLandcover(BaseAlgorithm):
         result_gdf = remove_small_holes(result_gdf, self.hole_threshold)
 
         if self.coverage_cleaning:
-            result_gdf.geometry = coverage_clean(
-                result_gdf.geometry,
-                gap_width=self.coverage_gap_width,
-                snapping_distance=self.coverage_snapping_distance,
-                merge_strategy=self.coverage_merge_strategy,
-            )
-            result_gdf = result_gdf.loc[~result_gdf.geometry.is_empty]
+            result_gdf = self._clean_coverage(result_gdf)
             result_gdf = explode_and_hash_id(result_gdf, "landcover")
         else:
             result_gdf = hash_duplicate_indexes(result_gdf, "landcover")

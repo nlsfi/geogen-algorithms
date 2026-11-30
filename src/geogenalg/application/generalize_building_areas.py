@@ -4,11 +4,10 @@
 #
 #  This source code is licensed under the MIT license found in the
 #  LICENSE file in the root directory of this source tree.
-from typing import ClassVar, Literal, cast, override
+from typing import ClassVar, cast, override
 
 from geopandas.geodataframe import GeoDataFrame
 from pydantic import Field
-from shapely import coverage_clean
 
 from geogenalg.analyze import calculate_coverage
 from geogenalg.application import (
@@ -17,6 +16,7 @@ from geogenalg.application import (
     supports_identity,
 )
 from geogenalg.application.generalize_landcover import GeneralizeLandcover
+from geogenalg.application.parameters import CoverageCleanerParameters
 from geogenalg.core.geometry import assign_nearest_z
 from geogenalg.identity import hash_index_from_geometry
 from geogenalg.merge import buffer_and_merge_polygons
@@ -25,7 +25,7 @@ from geogenalg.utility.dataframe_processing import combine_gdfs
 
 
 @supports_identity
-class GeneralizeBuildingAreas(BaseAlgorithm):
+class GeneralizeBuildingAreas(BaseAlgorithm, CoverageCleanerParameters):
     """Generalize polygons representing buildings.
 
     Input building data can be filtered out as follows
@@ -98,23 +98,6 @@ class GeneralizeBuildingAreas(BaseAlgorithm):
     """Tolerance for simplifying building areas."""
     hole_threshold: float = Field(7500, gt=0)
     """Area threshold for removing holes from building areas."""
-
-    coverage_cleaning: bool = False
-    """If True, the result will be cleaned into a polygonal coverage, i.e. any
-    overlap will be removed and small gaps removed (see
-    `coverage_gap_width`)."""
-    coverage_gap_width: float = Field(0.0, ge=0)
-    """Enclosed gaps between polygons narrower than this are merged. Depends on
-    `coverage_cleaning`."""
-    coverage_snapping_distance: float = Field(-1.0, ge=-1)
-    """Vertexes which are closer than this will be merged together. Depends on
-    `coverage_cleaning`. -1 is a special value, if set the distance will be
-    automatically calculated based on the extend of the data."""
-    coverage_merge_strategy: Literal[
-        "longest_border", "max_area", "min_area", "min_index"
-    ] = "max_area"
-    """Determines which polygon overlapping areas and gaps are merged into.
-    Depends on `coverage_cleaning`."""
 
     reference_key_parcels: str = "parcels"
     """Reference data key for parcel data. This optional reference data is
@@ -319,13 +302,7 @@ class GeneralizeBuildingAreas(BaseAlgorithm):
         )
 
         if self.coverage_cleaning:
-            result.geometry = coverage_clean(
-                result.geometry,
-                gap_width=self.coverage_gap_width,
-                snapping_distance=self.coverage_snapping_distance,
-                merge_strategy=self.coverage_merge_strategy,
-            )
-            result = result.loc[~result.geometry.is_empty]
+            result = self._clean_coverage(result)
             result = result.explode().reset_index(drop=True)
 
         result = assign_nearest_z(data, result)

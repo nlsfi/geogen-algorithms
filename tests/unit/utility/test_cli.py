@@ -8,7 +8,7 @@ from typing import ClassVar, override
 
 import pytest
 from geopandas import GeoDataFrame
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from geogenalg.application import BaseAlgorithm
 from geogenalg.utility.cli import (
@@ -46,7 +46,11 @@ def test_get_basealgorithm_docstrings():
         ) -> GeoDataFrame:
             return GeoDataFrame()
 
-    class MockAlgSubclass(MockAlgParent):
+    class MockParameters(BaseModel):
+        parameters_attribute: str = "something"
+        """Parameters attribute."""
+
+    class MockAlgSubclass(MockAlgParent, MockParameters):
         subclass_attribute: str = "something"
         """Subclass attribute."""
 
@@ -59,6 +63,7 @@ def test_get_basealgorithm_docstrings():
 
     assert get_basealgorithm_attribute_docstrings(MockAlgSubclass) == {
         "parent_attribute": "Parent attribute.",
+        "parameters_attribute": "Parameters attribute.",
         "subclass_attribute": "Subclass attribute.",
         "repair_result_geometries": "Specify if repairing invalid and non-simple geometries should be attempted.",
         "result_coordinate_precision": "If not None, result coordinate is set to this grid size.",

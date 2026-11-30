@@ -16,6 +16,7 @@ from typing import Any
 
 from annotated_types import BaseMetadata, Ge, Gt, Le, Lt
 from pandas import Series
+from pydantic import BaseModel
 from pydantic_core import PydanticUndefined
 
 from geogenalg.application import BaseAlgorithm
@@ -150,7 +151,7 @@ def get_class_attribute_docstrings(cls: type[Any]) -> dict[str, str]:
 
 
 def get_basealgorithm_attribute_docstrings(cls: type[BaseAlgorithm]) -> dict[str, str]:
-    """Get docstrings of a BaseAlgorithm subclass, including parent algorithm classes.
+    """Get docstrings of a BaseAlgorithm subclass, including parent model classes.
 
     Returns
     -------
@@ -160,7 +161,7 @@ def get_basealgorithm_attribute_docstrings(cls: type[BaseAlgorithm]) -> dict[str
     output: dict[str, str] = {}
     base_classes = getmro(cls)
     for base_class in base_classes:
-        if not issubclass(base_class, BaseAlgorithm):
+        if not issubclass(base_class, BaseModel) or base_class is BaseModel:
             continue
 
         if base_class == cls:
