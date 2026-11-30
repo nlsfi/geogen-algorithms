@@ -435,3 +435,16 @@ def test_generalize_navigation_marks(
         input_data=navigation_marks_input,
         algorithm=navigation_marks_algorithm,
     ).run(benchmark, record_property)
+
+
+@pytest.mark.benchmark
+def test_polygons_to_centroid(
+    benchmark: BenchmarkFixture,
+    record_property: Callable,
+    polygons_to_centroid_input: TestInputData,
+    polygons_to_centroid_algorithm: BaseAlgorithm,
+) -> None:
+    AlgorithmBenchmark(
+        input_data=polygons_to_centroid_input,
+        algorithm=polygons_to_centroid_algorithm,
+    ).run(benchmark, record_property)

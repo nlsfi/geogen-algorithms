@@ -35,6 +35,7 @@ from geogenalg.application.generalize_watercourse_areas import (
 from geogenalg.application.generalize_watercourse_lines import (
     GeneralizeWaterCourseLines,
 )
+from geogenalg.application.polygons_to_centroid import PolygonsToCentroid
 from geogenalg.application.thin_points import ThinPoints
 from geogenalg.testing import GeoPackagePath, TestInputData
 
@@ -651,3 +652,18 @@ def landcover_coverage_cleaning_algorithm() -> GeneralizeLandcover:
         coverage_cleaning=True,
         coverage_gap_width=20,
     )
+
+
+@pytest.fixture
+def polygons_to_centroid_input(algorithm_testdata_path: Path) -> TestInputData:
+    gpkg = GeoPackagePath(algorithm_testdata_path / "polygons_to_centroid.gpkg")
+    return TestInputData(
+        input_uri=gpkg.to_input("boulders_in_water"),
+        control_uri=gpkg.to_input("control"),
+        unique_id_column="kmtk_id",
+    )
+
+
+@pytest.fixture
+def polygons_to_centroid_algorithm() -> PolygonsToCentroid:
+    return PolygonsToCentroid()

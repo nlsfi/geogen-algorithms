@@ -521,3 +521,14 @@ def test_generalize_landcover_coverage_cleaning(
         algorithm=landcover_coverage_cleaning_algorithm,
         assert_function_arguments={"check_less_precise": True},
     ).run()
+
+
+def test_polygons_to_centroid(
+    polygons_to_centroid_input: TestInputData,
+    polygons_to_centroid_algorithm: BaseAlgorithm,
+) -> None:
+    IntegrationTest(
+        input_data=polygons_to_centroid_input,
+        check_missing_reference=False,
+        algorithm=polygons_to_centroid_algorithm,
+    ).run()
