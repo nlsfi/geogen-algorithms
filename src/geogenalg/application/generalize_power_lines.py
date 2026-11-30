@@ -126,12 +126,12 @@ class GeneralizePowerLines(BaseAlgorithm):
     """Maximum angle in degrees between the direction of a merged parallel
     line at its end and the extension connecting it to a fence or substation."""
     reference_key_fences: str = "fences"
-    """Reference key for fence dataset. This mandatory linestring reference
+    """Reference key for fence dataset. This optional linestring reference
     data is intended to contain fences which wrap around the substations
     reference data. The data is intended to already be generalized to the
     target scale."""
     reference_key_substations: str = "substations"
-    """Reference key for substation dataset. This mandatory reference data is
+    """Reference key for substation dataset. This optional reference data is
     intended to contain polygons around which reference fence features may wrap
     around. The data has to be of the previous scale. This is because the data
     is used in conjuction with the fence data to identify substations which no
@@ -142,13 +142,13 @@ class GeneralizePowerLines(BaseAlgorithm):
     valid_input_geometry_types: ClassVar = {"LineString"}
     reference_data_schema: ClassVar = {
         "reference_key_fences": ReferenceDataInformation(
-            required=True,
+            required=False,
             valid_geometry_types={
                 "LineString",
             },
         ),
         "reference_key_substations": ReferenceDataInformation(
-            required=True,
+            required=False,
             valid_geometry_types={
                 "Polygon",
             },
@@ -161,8 +161,14 @@ class GeneralizePowerLines(BaseAlgorithm):
         data: GeoDataFrame,
         reference_data: dict[str, GeoDataFrame],
     ) -> GeoDataFrame:
-        fences = reference_data[self.reference_key_fences]
-        substations = reference_data[self.reference_key_substations]
+        fences = reference_data.get(
+            self.reference_key_fences,
+            GeoDataFrame(geometry=[], crs=data.crs),
+        )
+        substations = reference_data.get(
+            self.reference_key_substations,
+            GeoDataFrame(geometry=[], crs=data.crs),
+        )
 
         # Get substations which no longer have a surrounding fence.
 
