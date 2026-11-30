@@ -8,7 +8,7 @@ from typing import ClassVar, Literal
 
 from geopandas import GeoDataFrame
 from pydantic import Field
-from shapely import remove_repeated_points
+from shapely import coverage_clean, remove_repeated_points
 from shapelysmooth import chaikin_smooth
 
 from geogenalg.application import BaseAlgorithm, supports_identity
@@ -39,6 +39,7 @@ class GeneralizeLandcover(BaseAlgorithm):
     - Optionally smooths polygons
     - Removes areas with area under given `area_threshold`
     - Removes holes with area under given `hole_threshold`
+    - Optionally cleans into a coverage
     """
 
     positive_buffer: float = Field(10.0, ge=0)
@@ -57,6 +58,22 @@ class GeneralizeLandcover(BaseAlgorithm):
     """Join style used in buffer operations."""
     group_by: frozenset[str] = frozenset()
     """Column(s) whose values define the groups to be dissolved."""
+    coverage_cleaning: bool = False
+    """If True, the result will be cleaned into a polygonal coverage, i.e. any
+    overlap will be removed and small gaps removed (see
+    `coverage_gap_width`)."""
+    coverage_gap_width: float = Field(0.0, ge=0)
+    """Enclosed gaps between polygons narrower than this are merged. Depends on
+    `coverage_cleaning`."""
+    coverage_snapping_distance: float = Field(-1.0, ge=-1)
+    """Vertexes which are closer than this will be merged together. Depends on
+    `coverage_cleaning`. -1 is a special value, if set the distance will be
+    automatically calculated based on the extend of the data."""
+    coverage_merge_strategy: Literal[
+        "longest_border", "max_area", "min_area", "min_index"
+    ] = "max_area"
+    """Determines which polygon overlapping areas and gaps are merged into.
+    Depends on `coverage_cleaning`."""
 
     valid_input_geometry_types: ClassVar = {"Polygon"}
 
@@ -122,10 +139,17 @@ class GeneralizeLandcover(BaseAlgorithm):
         # Remove holes smaller than the hole_threshold and return
         result_gdf = remove_small_holes(result_gdf, self.hole_threshold)
 
-        result_gdf = hash_duplicate_indexes(result_gdf, "landcover")
+        if self.coverage_cleaning:
+            result_gdf.geometry = coverage_clean(
+                result_gdf.geometry,
+                gap_width=self.coverage_gap_width,
+                snapping_distance=self.coverage_snapping_distance,
+                merge_strategy=self.coverage_merge_strategy,
+            )
+            result_gdf = result_gdf.loc[~result_gdf.geometry.is_empty]
+            result_gdf = explode_and_hash_id(result_gdf, "landcover")
+        else:
+            result_gdf = hash_duplicate_indexes(result_gdf, "landcover")
 
-        # Assign nearst z values from source gdf
+        # Assign nearest z values from source gdf
         return assign_nearest_z(data, result_gdf)
-
-        # TODO: Ensure polygons do not overlap and there are no narrow gaps between them
-        # (e.g. using GEOS CoverageCleaner)

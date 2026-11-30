@@ -461,6 +461,10 @@ def test_generalize_tall_building_areas(
             height_class_column="kerrosluku",
             tall_building_classes=frozenset([2]),
             sliver_erosion_distance=5,
+            coverage_cleaning=True,
+            coverage_gap_width=10,
+            coverage_snapping_distance=-1,
+            coverage_merge_strategy="max_area",
         ),
     ).run()
 
@@ -503,4 +507,17 @@ def test_generalize_power_lines_without_reference_data(
         check_missing_reference=False,
         dummy_data_mandatory_columns=frozenset(["power_line_class_id"]),
         algorithm=power_lines_algorithm,
+    ).run()
+
+
+def test_generalize_landcover_coverage_cleaning(
+    landcover_coverage_cleaning_input: TestInputData,
+    landcover_coverage_cleaning_algorithm: BaseAlgorithm,
+) -> None:
+    IntegrationTest(
+        input_data=landcover_coverage_cleaning_input,
+        check_missing_reference=False,
+        dummy_data_mandatory_columns=frozenset(["kohdeluokka"]),
+        algorithm=landcover_coverage_cleaning_algorithm,
+        assert_function_arguments={"check_less_precise": True},
     ).run()
