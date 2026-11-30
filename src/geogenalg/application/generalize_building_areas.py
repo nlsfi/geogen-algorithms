@@ -4,10 +4,11 @@
 #
 #  This source code is licensed under the MIT license found in the
 #  LICENSE file in the root directory of this source tree.
-from typing import ClassVar, cast, override
+from typing import ClassVar, Literal, cast, override
 
 from geopandas.geodataframe import GeoDataFrame
 from pydantic import Field
+from shapely import coverage_clean
 
 from geogenalg.analyze import calculate_coverage
 from geogenalg.application import (
@@ -40,6 +41,7 @@ class GeneralizeBuildingAreas(BaseAlgorithm):
     - Combines the results
     - Removes sections inside buffered road reference data (if provided)
     - Post-processes building areas using the GeneralizeLandcover algorithm
+    - Optionally cleans the result into a coverage
 
     """
 
@@ -96,6 +98,23 @@ class GeneralizeBuildingAreas(BaseAlgorithm):
     """Tolerance for simplifying building areas."""
     hole_threshold: float = Field(7500, gt=0)
     """Area threshold for removing holes from building areas."""
+
+    coverage_cleaning: bool = False
+    """If True, the result will be cleaned into a polygonal coverage, i.e. any
+    overlap will be removed and small gaps removed (see
+    `coverage_gap_width`)."""
+    coverage_gap_width: float = Field(0.0, ge=0)
+    """Enclosed gaps between polygons narrower than this are merged. Depends on
+    `coverage_cleaning`."""
+    coverage_snapping_distance: float = Field(-1.0, ge=-1)
+    """Vertexes which are closer than this will be merged together. Depends on
+    `coverage_cleaning`. -1 is a special value, if set the distance will be
+    automatically calculated based on the extend of the data."""
+    coverage_merge_strategy: Literal[
+        "longest_border", "max_area", "min_area", "min_index"
+    ] = "max_area"
+    """Determines which polygon overlapping areas and gaps are merged into.
+    Depends on `coverage_cleaning`."""
 
     reference_key_parcels: str = "parcels"
     """Reference data key for parcel data. This optional reference data is
@@ -193,6 +212,11 @@ class GeneralizeBuildingAreas(BaseAlgorithm):
             # skip filtering here, because we need to consider if area is close
             # or far from other areas
             area_threshold=0.0,
+            # coverage cleaning is done at the end of the algorithm instead
+            coverage_cleaning=False,
+            coverage_gap_width=0.0,
+            coverage_snapping_distance=-1.0,
+            coverage_merge_strategy="max_area",
         ).execute(gdf)
 
         if gdf.empty:
@@ -293,6 +317,16 @@ class GeneralizeBuildingAreas(BaseAlgorithm):
             self.sliver_erosion_distance,
             join_style="bevel",
         )
+
+        if self.coverage_cleaning:
+            result.geometry = coverage_clean(
+                result.geometry,
+                gap_width=self.coverage_gap_width,
+                snapping_distance=self.coverage_snapping_distance,
+                merge_strategy=self.coverage_merge_strategy,
+            )
+            result = result.loc[~result.geometry.is_empty]
+            result = result.explode().reset_index(drop=True)
 
         result = assign_nearest_z(data, result)
         result = result.drop(

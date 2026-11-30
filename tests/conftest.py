@@ -625,3 +625,29 @@ def navigation_marks_algorithm() -> GeneralizeNavigationMarks:
         boulder_in_water_reference_key="boulder_in_water",
         boulder_in_water_group_reference_key="boulder_in_water_group",
     )
+
+
+@pytest.fixture
+def landcover_coverage_cleaning_input(algorithm_testdata_path: Path) -> TestInputData:
+    gpkg = GeoPackagePath(algorithm_testdata_path / "landcover.gpkg")
+    return TestInputData(
+        input_uri=gpkg.to_input("marsh_coverage_cleaning"),
+        control_uri=gpkg.to_input("control_coverage_cleaning"),
+        unique_id_column="mtk_id",
+    )
+
+
+@pytest.fixture
+def landcover_coverage_cleaning_algorithm() -> GeneralizeLandcover:
+    return GeneralizeLandcover(
+        positive_buffer=25,
+        negative_buffer=-10,
+        simplification_tolerance=15,
+        area_threshold=5000,
+        hole_threshold=5000,
+        smoothing=True,
+        buffer_join_style="bevel",
+        group_by=frozenset(["kohdeluokka"]),
+        coverage_cleaning=True,
+        coverage_gap_width=20,
+    )
