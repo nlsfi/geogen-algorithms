@@ -13,6 +13,7 @@ from geogenalg.application import (
     supports_identity,
 )
 from geogenalg.split import explode_and_hash_id
+from geogenalg.utility.dataframe_processing import combine_gdfs, copy_gdf_as_empty
 
 
 @supports_identity
@@ -34,6 +35,10 @@ class RemoveOverlap(BaseAlgorithm):
     """Reference data key for mask data. This mandatory reference data is used
     as a mask layer over the input data. Sections in the input data which
     overlap the mask are removed."""
+    always_keep_column: str | None = None
+    """Name of column with values describing features which will never be removed."""
+    always_keep_values: frozenset[int | str] = frozenset()
+    """Values describing features which will never be removed."""
 
     valid_input_geometry_types: ClassVar = {
         "LineString",
@@ -77,6 +82,17 @@ class RemoveOverlap(BaseAlgorithm):
         )
 
         gdf = data.copy()
+
+        if self.always_keep_column is not None and self.always_keep_values:
+            keep_mask = gdf[self.always_keep_column].isin(self.always_keep_values)
+            always_kept = gdf.loc[keep_mask].copy()
+            gdf = gdf.loc[~keep_mask].copy()
+        else:
+            always_kept = copy_gdf_as_empty(gdf)
+
+        if gdf.empty:
+            return always_kept
+
         gdf["_index"] = gdf.index
         result = gdf.overlay(mask_gdf, how="difference")
         result = result.set_index("_index")
@@ -84,4 +100,9 @@ class RemoveOverlap(BaseAlgorithm):
 
         # Sometimes gdf.overlay results in multiple single geometries, sometimes
         # in multigeometries. Therefore explode and hash.
-        return explode_and_hash_id(result, "removeoverlap")
+        result = explode_and_hash_id(result, "removeoverlap")
+
+        if always_kept.empty:
+            return result
+
+        return combine_gdfs([result, always_kept])
