@@ -14,6 +14,9 @@ from geogenalg.application.generalize_address_points import GeneralizeAddressPoi
 from geogenalg.application.generalize_building_areas import GeneralizeBuildingAreas
 from geogenalg.application.generalize_points import GeneralizePoints
 from geogenalg.application.keep_intersection import KeepIntersection
+from geogenalg.application.remove_intersecting_features import (
+    RemoveIntersectingFeatures,
+)
 from geogenalg.application.remove_overlap import RemoveOverlap
 from geogenalg.testing import GeoPackagePath, TestInputData
 from tests.integration.runner import ExpectedResultColumns, IntegrationTest
@@ -531,4 +534,39 @@ def test_polygons_to_centroid(
         input_data=polygons_to_centroid_input,
         check_missing_reference=False,
         algorithm=polygons_to_centroid_algorithm,
+    ).run()
+
+
+@pytest.mark.parametrize(
+    ("layer_suffix"),
+    [
+        ("polygons"),
+        ("lines"),
+        ("points"),
+    ],
+    ids=[
+        "polygons",
+        "lines",
+        "points",
+    ],
+)
+def test_remove_intersecting_features(
+    algorithm_testdata_path: Path,
+    layer_suffix: str,
+) -> None:
+    gpkg = GeoPackagePath(algorithm_testdata_path / "remove_intersecting_features.gpkg")
+
+    IntegrationTest(
+        input_data=TestInputData(
+            input_uri=gpkg.to_input(f"data_{layer_suffix}"),
+            control_uri=gpkg.to_input(f"control_{layer_suffix}"),
+            unique_id_column="uuid",
+            reference_uris={
+                "mask": gpkg.to_input("mask"),
+            },
+        ),
+        check_missing_reference=True,
+        algorithm=RemoveIntersectingFeatures(
+            reference_key="mask",
+        ),
     ).run()
