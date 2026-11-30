@@ -60,6 +60,7 @@ from geogenalg.application.generalize_watercourse_areas import (
     GeneralizeWaterCourseAreas,
 )
 from geogenalg.application.keep_intersection import KeepIntersection
+from geogenalg.application.polygons_to_centroid import PolygonsToCentroid
 from geogenalg.application.remove_overlap import RemoveOverlap
 from geogenalg.utility.dataframe_processing import (
     combine_gdfs,
@@ -298,7 +299,9 @@ def build_app() -> None:
         "fences": GeneralizeFences,
         "keep_intersection": KeepIntersection,
         "landcover": GeneralizeLandcover,
+        "navigation_marks": GeneralizeNavigationMarks,
         "points": GeneralizePoints,
+        "polygons_to_centroid": PolygonsToCentroid,
         "polygons_to_points": GeneralizePolygonsToPoints,
         "power_lines": GeneralizePowerLines,
         "railroads": GeneralizeRailroads,
@@ -306,11 +309,10 @@ def build_app() -> None:
         "roads": GeneralizeRoads,
         "shared_paths": GeneralizeSharedPaths,
         "slope_lines": GeneralizeSlopeLines,
+        "thin_points": ThinPoints,
         "watercourse_areas": GeneralizeWaterCourseAreas,
         "watercourse_lines": GeneralizeWaterCourseLines,
         "water_areas": GeneralizeWaterAreas,
-        "thin_points": ThinPoints,
-        "navigation_marks": GeneralizeNavigationMarks,
     }
 
     for cli_command_name, alg in commands_and_algs.items():
