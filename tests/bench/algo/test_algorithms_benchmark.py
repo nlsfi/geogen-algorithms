@@ -13,6 +13,9 @@ from pytest_benchmark.fixture import BenchmarkFixture
 from geogenalg.application import BaseAlgorithm
 from geogenalg.application.generalize_points import GeneralizePoints
 from geogenalg.application.keep_intersection import KeepIntersection
+from geogenalg.application.remove_intersecting_features import (
+    RemoveIntersectingFeatures,
+)
 from geogenalg.application.remove_overlap import RemoveOverlap
 from geogenalg.testing import GeoPackagePath, TestInputData
 from tests.bench.algo.runner import AlgorithmBenchmark
@@ -447,4 +450,39 @@ def test_polygons_to_centroid(
     AlgorithmBenchmark(
         input_data=polygons_to_centroid_input,
         algorithm=polygons_to_centroid_algorithm,
+    ).run(benchmark, record_property)
+
+
+@pytest.mark.parametrize(
+    ("layer_suffix"),
+    [
+        ("polygons"),
+        ("lines"),
+        ("points"),
+    ],
+    ids=[
+        "polygons",
+        "lines",
+        "points",
+    ],
+)
+def test_remove_intersecting_features(
+    benchmark: BenchmarkFixture,
+    record_property: Callable,
+    algorithm_testdata_path: Path,
+    layer_suffix: str,
+) -> None:
+    gpkg = GeoPackagePath(algorithm_testdata_path / "remove_intersecting_features.gpkg")
+    AlgorithmBenchmark(
+        input_data=TestInputData(
+            input_uri=gpkg.to_input(f"data_{layer_suffix}"),
+            control_uri=gpkg.to_input(f"control_{layer_suffix}"),
+            unique_id_column="uuid",
+            reference_uris={
+                "mask": gpkg.to_input("mask"),
+            },
+        ),
+        algorithm=RemoveIntersectingFeatures(
+            reference_key="mask",
+        ),
     ).run(benchmark, record_property)

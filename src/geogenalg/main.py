@@ -61,6 +61,9 @@ from geogenalg.application.generalize_watercourse_areas import (
 )
 from geogenalg.application.keep_intersection import KeepIntersection
 from geogenalg.application.polygons_to_centroid import PolygonsToCentroid
+from geogenalg.application.remove_intersecting_features import (
+    RemoveIntersectingFeatures,
+)
 from geogenalg.application.remove_overlap import RemoveOverlap
 from geogenalg.utility.dataframe_processing import (
     combine_gdfs,
@@ -305,6 +308,7 @@ def build_app() -> None:
         "polygons_to_points": GeneralizePolygonsToPoints,
         "power_lines": GeneralizePowerLines,
         "railroads": GeneralizeRailroads,
+        "remove_intersecting_features": RemoveIntersectingFeatures,
         "remove_overlap": RemoveOverlap,
         "roads": GeneralizeRoads,
         "shared_paths": GeneralizeSharedPaths,
