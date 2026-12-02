@@ -225,7 +225,7 @@ def _function_generator(algorithm: type[BaseAlgorithm]) -> FunctionType:
         output_geopackage = cast("GeoPackageArgument", args.pop("output_geopackage"))
         unique_id_column = cast("str | None", args.pop("unique_id_column"))
 
-        reference_options = cast("list[NamedGeoPackageURI]", args.pop("ref"))
+        reference_options = cast("list[NamedGeoPackageURI]", args.pop("ref", []))
 
         reference_data: dict[str, GeoDataFrame] = {}
         for reference in reference_options:
@@ -349,13 +349,17 @@ def build_app() -> None:
                     ),
                 ],
             ),
-            Parameter(
-                name="ref",
-                default=[],
-                kind=Parameter.POSITIONAL_OR_KEYWORD,
-                annotation=ReferenceGeoPackageList,
-            ),
         ]
+
+        if alg.reference_data_schema:
+            parameters.append(
+                Parameter(
+                    name="ref",
+                    default=[],
+                    kind=Parameter.POSITIONAL_OR_KEYWORD,
+                    annotation=ReferenceGeoPackageList,
+                )
+            )
 
         # Transform certain types defined on the algorithm-level to a helper
         # type with a custom parser.
