@@ -36,6 +36,7 @@ from geogenalg.application.generalize_watercourse_lines import (
     GeneralizeWaterCourseLines,
 )
 from geogenalg.application.polygons_to_centroid import PolygonsToCentroid
+from geogenalg.application.reconcile_lines_to_reference import ReconcileLinesToReference
 from geogenalg.application.thin_points import ThinPoints
 from geogenalg.testing import GeoPackagePath, TestInputData
 
@@ -667,3 +668,28 @@ def polygons_to_centroid_input(algorithm_testdata_path: Path) -> TestInputData:
 @pytest.fixture
 def polygons_to_centroid_algorithm() -> PolygonsToCentroid:
     return PolygonsToCentroid()
+
+
+@pytest.fixture
+def reconcile_lines_to_reference_input(algorithm_testdata_path: Path) -> TestInputData:
+    gpkg = GeoPackagePath(algorithm_testdata_path / "reconcile_lines_to_reference.gpkg")
+    return TestInputData(
+        input_uri=gpkg.to_input("lines"),
+        reference_uris={
+            "previous_scale": gpkg.to_input("previous_scale"),
+            "target": gpkg.to_input("target_scale"),
+        },
+        control_uri=gpkg.to_input("control"),
+        unique_id_column="kmtk_id",
+    )
+
+
+@pytest.fixture
+def reconcile_lines_to_reference_algorithm() -> ReconcileLinesToReference:
+    return ReconcileLinesToReference(
+        extension_length_tolerance=10.0,
+        maximum_extension_angle=179.0,
+        disallow_non_simple=False,
+        reference_key_previous_scale="previous_scale",
+        reference_key_target="target",
+    )

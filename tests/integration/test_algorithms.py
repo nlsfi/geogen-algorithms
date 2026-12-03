@@ -14,6 +14,7 @@ from geogenalg.application.generalize_address_points import GeneralizeAddressPoi
 from geogenalg.application.generalize_building_areas import GeneralizeBuildingAreas
 from geogenalg.application.generalize_points import GeneralizePoints
 from geogenalg.application.keep_intersection import KeepIntersection
+from geogenalg.application.reconcile_lines_to_reference import ReconcileLinesToReference
 from geogenalg.application.remove_overlap import RemoveOverlap
 from geogenalg.testing import GeoPackagePath, TestInputData
 from tests.integration.runner import ExpectedResultColumns, IntegrationTest
@@ -554,5 +555,41 @@ def test_remove_overlap_always_keep(
             reference_key="mask",
             always_keep_column="attribute",
             always_keep_values=frozenset(["feature 5", "feature that splits"]),
+        ),
+    ).run()
+
+
+def test_reconcile_lines_to_reference(
+    reconcile_lines_to_reference_input: TestInputData,
+    reconcile_lines_to_reference_algorithm: BaseAlgorithm,
+) -> None:
+    IntegrationTest(
+        input_data=reconcile_lines_to_reference_input,
+        check_missing_reference=True,
+        algorithm=reconcile_lines_to_reference_algorithm,
+    ).run()
+
+
+def test_reconcile_lines_to_reference_without_previous_scale(
+    algorithm_testdata_path: Path,
+) -> None:
+    gpkg = GeoPackagePath(algorithm_testdata_path / "reconcile_lines_to_reference.gpkg")
+
+    IntegrationTest(
+        input_data=TestInputData(
+            input_uri=gpkg.to_input("lines"),
+            reference_uris={
+                "target": gpkg.to_input("target_scale"),
+            },
+            control_uri=gpkg.to_input("control_without_previous_scale"),
+            unique_id_column="kmtk_id",
+        ),
+        check_missing_reference=True,
+        algorithm=ReconcileLinesToReference(
+            extension_length_tolerance=0.3,
+            maximum_extension_angle=179.0,
+            disallow_non_simple=False,
+            reference_key_previous_scale="previous_scale",
+            reference_key_target="target",
         ),
     ).run()

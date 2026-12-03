@@ -448,3 +448,16 @@ def test_polygons_to_centroid(
         input_data=polygons_to_centroid_input,
         algorithm=polygons_to_centroid_algorithm,
     ).run(benchmark, record_property)
+
+
+@pytest.mark.benchmark
+def test_reconcile_lines_to_reference(
+    benchmark: BenchmarkFixture,
+    record_property: Callable,
+    reconcile_lines_to_reference_input: TestInputData,
+    reconcile_lines_to_reference_algorithm: BaseAlgorithm,
+) -> None:
+    AlgorithmBenchmark(
+        input_data=reconcile_lines_to_reference_input,
+        algorithm=reconcile_lines_to_reference_algorithm,
+    ).run(benchmark, record_property)
