@@ -121,9 +121,9 @@ def substring(
         Extracted LineString.
 
     """
-    coords = get_coordinates(line)
+    coords = get_coordinates(line, include_z=line.has_z)
 
-    segment_vectors = np.diff(coords, axis=0)
+    segment_vectors = np.diff(coords[:, :2], axis=0)
     segment_lengths = np.linalg.norm(segment_vectors, axis=1)
     cumulative_distances = np.insert(np.cumsum(segment_lengths), 0, 0.0)
 
@@ -139,8 +139,12 @@ def substring(
     )
     coords_in_middle = coords[mask]
 
-    start_coord = get_coordinates(line_interpolate_point(line, start_distance))
-    end_coord = get_coordinates(line_interpolate_point(line, end_distance))
+    start_coord = get_coordinates(
+        line_interpolate_point(line, start_distance), include_z=line.has_z
+    )
+    end_coord = get_coordinates(
+        line_interpolate_point(line, end_distance), include_z=line.has_z
+    )
 
     return LineString(np.vstack((start_coord, coords_in_middle, end_coord)))
 
