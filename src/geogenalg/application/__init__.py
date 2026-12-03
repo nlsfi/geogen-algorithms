@@ -6,6 +6,7 @@
 
 import os
 from abc import ABC, abstractmethod
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar, Literal, TypeVar, final
@@ -108,7 +109,7 @@ def _default_result_coordinate_precision_mode() -> Literal["geos", "postgis"]:
 class ReferenceDataInformation:
     """Struct for defining information about reference data an algorithm accepts."""
 
-    valid_geometry_types: set[ShapelyGeometryTypeString]
+    valid_geometry_types: AbstractSet[ShapelyGeometryTypeString]
     required: bool
 
 
@@ -127,7 +128,7 @@ class BaseAlgorithm(ABC, BaseModel):
         default_factory=_default_result_coordinate_precision_mode
     )
     """Rounding mode used when snapping result coordinates to grid."""
-    valid_input_geometry_types: ClassVar[set[ShapelyGeometryTypeString]] = set()
+    valid_input_geometry_types: ClassVar[AbstractSet[ShapelyGeometryTypeString]] = set()
     """Set of accepted geometry types for input data. If there is a mismatch,
     GeometryTypeError will be raised."""
     reference_data_schema: ClassVar[dict[str, ReferenceDataInformation]] = {}

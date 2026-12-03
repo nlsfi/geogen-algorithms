@@ -4,6 +4,7 @@
 #
 #  SPDX-License-Identifier: MIT
 
+from collections.abc import Set as AbstractSet
 from typing import Literal
 
 from geopandas import GeoDataFrame, GeoSeries
@@ -29,6 +30,19 @@ ShapelyGeometryTypeString = Literal[
     "MultiPolygon",
     "GeometryCollection",
 ]
+
+NON_COLLECTION_GEOMETRY_TYPES: frozenset[ShapelyGeometryTypeString] = frozenset(
+    {
+        "Point",
+        "LineString",
+        "LinearRing",
+        "Polygon",
+        "MultiPoint",
+        "MultiLineString",
+        "MultiPolygon",
+    }
+)
+"""All geometry types except GeometryCollection."""
 
 
 def geometry_string_to_type(
@@ -64,7 +78,7 @@ def geometry_string_to_type(
 
 def check_gdf_geometry_type(
     gdf: GeoDataFrame,
-    accepted_types: set[ShapelyGeometryTypeString],
+    accepted_types: AbstractSet[ShapelyGeometryTypeString],
 ) -> bool:
     """Check if all geometries are of acceptable type.
 

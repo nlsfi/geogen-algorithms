@@ -14,6 +14,7 @@ from geogenalg.application import (
 )
 from geogenalg.split import explode_and_hash_id
 from geogenalg.utility.dataframe_processing import combine_gdfs, copy_gdf_as_empty
+from geogenalg.utility.validation import NON_COLLECTION_GEOMETRY_TYPES
 
 
 @supports_identity
@@ -40,15 +41,7 @@ class RemoveOverlap(BaseAlgorithm):
     always_keep_values: frozenset[int | str] = frozenset()
     """Values describing features which will never be removed."""
 
-    valid_input_geometry_types: ClassVar = {
-        "LineString",
-        "Polygon",
-        "MultiLineString",
-        "MultiPolygon",
-        "Point",
-        "MultiPoint",
-        "LinearRing",
-    }
+    valid_input_geometry_types: ClassVar = NON_COLLECTION_GEOMETRY_TYPES
 
     reference_data_schema: ClassVar = {
         "reference_key": ReferenceDataInformation(
