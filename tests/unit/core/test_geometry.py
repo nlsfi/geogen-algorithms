@@ -4426,6 +4426,13 @@ def test_gaussian_smooth_raises(
             LineString([[5, 0], [10, 0]]),
             id="starts_at_vertex",
         ),
+        pytest.param(
+            LineString([[0, 0, 0], [1, 0, 100], [2, 0, 0]]),
+            0.5,
+            1.5,
+            LineString([[0.5, 0, 50], [1, 0, 100], [1.5, 0, 50]]),
+            id="z",
+        ),
     ],
 )
 def test_substring(

@@ -725,11 +725,33 @@ def test_flag_connections(
                 ],
             ),
         ),
+        (
+            GeoDataFrame(
+                geometry=[
+                    LineString([(5, 1), (5, 2)]),
+                ],
+            ),
+            GeoDataFrame(geometry=[]),
+            GeoDataFrame(
+                {
+                    "_start_connected": [
+                        False,
+                    ],
+                    "_end_connected": [
+                        False,
+                    ],
+                },
+                geometry=[
+                    LineString([(5, 1), (5, 2)]),
+                ],
+            ),
+        ),
     ],
     ids=[
         "one connected at start, one at end",
         "no connections",
         "both connected",
+        "empty reference",
     ],
 )
 def test_flag_connections_to_reference(

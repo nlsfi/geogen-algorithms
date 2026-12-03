@@ -13,6 +13,7 @@ from geogenalg.application import (
     supports_identity,
 )
 from geogenalg.split import explode_and_hash_id
+from geogenalg.utility.validation import NON_COLLECTION_GEOMETRY_TYPES
 
 
 @supports_identity
@@ -35,15 +36,7 @@ class KeepIntersection(BaseAlgorithm):
     as a mask layer over the input data. Only intersecting sections of the input
     data is kept."""
 
-    valid_input_geometry_types: ClassVar = {
-        "LineString",
-        "Polygon",
-        "MultiLineString",
-        "MultiPolygon",
-        "Point",
-        "MultiPoint",
-        "LinearRing",
-    }
+    valid_input_geometry_types: ClassVar = NON_COLLECTION_GEOMETRY_TYPES
     reference_data_schema: ClassVar = {
         "reference_key": ReferenceDataInformation(
             required=True,

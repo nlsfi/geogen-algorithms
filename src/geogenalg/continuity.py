@@ -542,15 +542,6 @@ def flag_connections_to_reference(
             },
         )
 
-    if reference_gdf.empty:
-        return add_columns_to_gdf(
-            input_gdf,
-            add_columns={
-                start_connected_column: "bool",
-                end_connected_column: "bool",
-            },
-        )
-
     in_geoms = input_gdf.geometry.to_numpy()
     reference_geoms = reference_gdf.geometry.to_numpy()
 

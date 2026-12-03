@@ -19,6 +19,7 @@ from geogenalg.application.generalize_slopelines import GeneralizeSlopeLines
 from geogenalg.application.generalize_watercourse_lines import (
     GeneralizeWaterCourseLines,
 )
+from geogenalg.application.reconcile_lines_to_reference import ReconcileLinesToReference
 from geogenalg.application.thin_points import ThinPoints
 from geogenalg.utility.cli import (
     IGNORED_TYPES_FOR_CLI,
@@ -305,6 +306,7 @@ def build_app() -> None:
         "polygons_to_points": GeneralizePolygonsToPoints,
         "power_lines": GeneralizePowerLines,
         "railroads": GeneralizeRailroads,
+        "reconcile_lines_to_reference": ReconcileLinesToReference,
         "remove_overlap": RemoveOverlap,
         "roads": GeneralizeRoads,
         "shared_paths": GeneralizeSharedPaths,
