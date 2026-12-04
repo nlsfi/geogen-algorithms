@@ -128,6 +128,16 @@ class GeneralizeBuildingAreas(BaseAlgorithm):
     generated building areas. The road data is intended to already be
     generalized to the target scale, although this is not strictly
     necessary."""
+    reference_key_land_use: str = "landuse"
+    """Reference data key for land-use area data. This optional reference data
+    contains polygon features that may be merged into generated building areas
+    when producing built-up areas. If not provided, only building areas are
+    generated."""
+    reference_key_land_use_large: str = "landuse_large"
+    """Reference data key for land-use area data that is merged only when
+    individual polygons exceed the configured area threshold."""
+    land_use_area_threshold: float = Field(10000.0, ge=0)
+    """Minimum area for optional land-use polygons."""
 
     valid_input_geometry_types: ClassVar = {"Polygon"}
     reference_data_schema: ClassVar = {
@@ -141,6 +151,18 @@ class GeneralizeBuildingAreas(BaseAlgorithm):
             required=False,
             valid_geometry_types={
                 "LineString",
+            },
+        ),
+        "reference_key_land_use": ReferenceDataInformation(
+            required=False,
+            valid_geometry_types={
+                "Polygon",
+            },
+        ),
+        "reference_key_land_use_large": ReferenceDataInformation(
+            required=False,
+            valid_geometry_types={
+                "Polygon",
             },
         ),
     }
@@ -252,7 +274,6 @@ class GeneralizeBuildingAreas(BaseAlgorithm):
                 copy[self.height_class_column].isin(self.tall_building_classes),
                 [copy.geometry.name, self.building_filter_column],
             ].copy()
-            tall_gdf[self.height_area_class_column] = None
 
         gdf = self._generalize_building_areas(
             copy,
@@ -270,6 +291,47 @@ class GeneralizeBuildingAreas(BaseAlgorithm):
                 tall_gdf,
                 how="difference",
             )
+
+        if self.reference_key_land_use in reference_data:
+            land_use = reference_data[self.reference_key_land_use]
+
+            if land_use.geometry.name != gdf.geometry.name:
+                land_use = land_use.rename_geometry(gdf.geometry.name)
+
+            gdf = combine_gdfs(
+                [
+                    gdf,
+                    land_use,
+                ]
+            )
+
+        if self.reference_key_land_use_large in reference_data:
+            land_use_large = reference_data[self.reference_key_land_use_large]
+
+            if land_use_large.geometry.name != gdf.geometry.name:
+                land_use_large = land_use_large.rename_geometry(gdf.geometry.name)
+
+            land_use_large = land_use_large.loc[
+                land_use_large.geometry.area <= self.land_use_area_threshold
+            ]
+
+            gdf = combine_gdfs(
+                [
+                    gdf,
+                    land_use_large,
+                ]
+            )
+
+        gdf = gdf.dissolve().explode(as_index=False).reset_index(drop=True)
+
+        gdf = GeneralizeLandcover(
+            positive_buffer=0,
+            negative_buffer=0,
+            simplification_tolerance=0,
+            hole_threshold=self.land_use_area_threshold,
+            smoothing=False,
+            area_threshold=0.0,
+        ).execute(gdf)
 
         gdf[self.height_area_class_column] = 1
 
@@ -295,7 +357,11 @@ class GeneralizeBuildingAreas(BaseAlgorithm):
             .groupby(level=0)
             .min()
         )
-        result = result.assign(distance_to_nearest=distances)
+
+        # result = result.assign(distance_to_nearest=distances)
+
+        result["distance_to_nearest"] = distances.values
+
         result = result.drop_duplicates()
 
         is_near = result["distance_to_nearest"] <= self.near_area_distance
@@ -329,12 +395,4 @@ class GeneralizeBuildingAreas(BaseAlgorithm):
             result = result.explode().reset_index(drop=True)
 
         result = assign_nearest_z(data, result)
-        result = result.drop(
-            [
-                column
-                for column in result.columns
-                if column not in {self.height_area_class_column, result.geometry.name}
-            ],
-            axis=1,
-        )
         return hash_index_from_geometry(result, "buildingareas")
