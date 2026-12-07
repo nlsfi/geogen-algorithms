@@ -196,7 +196,7 @@ select = ["SC"]
 per-file-ignores = ["tests/*:SC200"]
 
 [tool.ty.src]
-exclude = ["setup.py"]
+exclude = ["setup.py", ".agents"]
 
 [tool.pytest.ini_options]
 pythonpath = [".", "src"]
