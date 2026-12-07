@@ -586,7 +586,7 @@ def test_reconcile_lines_to_reference_without_previous_scale(
         ),
         check_missing_reference=True,
         algorithm=ReconcileLinesToReference(
-            extension_length_tolerance=0.3,
+            maximum_extension_length=0.3,
             maximum_extension_angle=179.0,
             disallow_non_simple=False,
             reference_key_previous_scale="previous_scale",
