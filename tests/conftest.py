@@ -687,7 +687,7 @@ def reconcile_lines_to_reference_input(algorithm_testdata_path: Path) -> TestInp
 @pytest.fixture
 def reconcile_lines_to_reference_algorithm() -> ReconcileLinesToReference:
     return ReconcileLinesToReference(
-        extension_length_tolerance=10.0,
+        maximum_extension_length=10.0,
         maximum_extension_angle=179.0,
         disallow_non_simple=False,
         reference_key_previous_scale="previous_scale",

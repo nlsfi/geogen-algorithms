@@ -29,25 +29,29 @@ from geogenalg.utility.validation import NON_COLLECTION_GEOMETRY_TYPES
 class ReconcileLinesToReference(BaseAlgorithm):
     """Reconcile lines to reference data.
 
-    If line ends are within the extension_length_tolerance they may be extended
+    If lines intersect polygons in the target scale reference data, they will
+    be clipped by the polygon. If lines cross other lines in the reference
+    data, they will be renoded.
+
+    If line ends are within the maximum_extension_length they may be extended
     to the closest feature in the target scale reference data. If reference
     data both of previous and target scale are given, only line ends which were
     previously connected but no longer are will be extended. If only target
     scale reference data is given, all unconnected line ends will be extended
     from (if within the length tolerance).
 
-    If lines cross polygons in the target scale reference data, they will be
-    clipped by the polygon. If lines cross other lines in the reference data,
-    they will be renoded.
+    If a line does not intersect anything in the reference data and does not
+    meet the extension parameters it will be kept unchanged. Only lines which
+    are fully within a reference polygon will be removed.
     """
 
-    extension_length_tolerance: float = Field(10.0, gt=0)
+    maximum_extension_length: float = Field(10.0, gt=0)
     """Maximum length of an extension."""
     maximum_extension_angle: float = Field(179.0, gt=0, le=180)
     """If an extension would create a turn larger than this angle in degrees
     the line end will not be extended."""
     disallow_non_simple: bool = False
-    """If True, extensions which create a non-simple simple are skipped."""
+    """If True, extensions which create a non-simple line are skipped."""
     reference_key_previous_scale: str = "previous_scale"
     """Reference key for the previous scale dataset. This optional reference
     data is used to find line ends which were connected to a reference
@@ -119,7 +123,7 @@ class ReconcileLinesToReference(BaseAlgorithm):
             target_geoms,
             extend_start=to_extend[:, 0],
             extend_end=to_extend[:, 1],
-            length_tolerance=self.extension_length_tolerance,
+            length_tolerance=self.maximum_extension_length,
             maximum_turn_angle=self.maximum_extension_angle,
             disallow_non_simple=self.disallow_non_simple,
         )
