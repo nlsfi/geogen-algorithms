@@ -2,6 +2,7 @@
 # See https://pre-commit.com/hooks.html for more hooks
 default_stages: [pre-commit]
 default_install_hook_types: [pre-commit, commit-msg]
+exclude: ^(\.agents/|\.copier-answers\..*\.yml$)
 repos:
   - repo: builtin
     hooks:
