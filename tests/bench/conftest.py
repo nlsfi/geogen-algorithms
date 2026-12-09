@@ -10,6 +10,7 @@ import pytest
 from geopandas import GeoDataFrame, GeoSeries
 from shapely import (
     buffer,
+    difference,
     get_parts,
     intersection,
     linestrings,
@@ -218,6 +219,31 @@ def make_line_gdf():
 
         return GeoDataFrame(
             geometry=linestrings(coords),
+            crs="EPSG:3857",
+        )
+
+    return _factory
+
+
+@pytest.fixture
+def make_grid_coverage_with_gaps():
+    def _factory(polygon_count: int, seed: int = 0) -> GeoDataFrame:
+        rng = np.random.default_rng(seed=seed)
+        cell_size = 10.0
+        side = int(np.ceil(np.sqrt(polygon_count)))
+
+        column, row = np.divmod(np.arange(polygon_count), side)
+        cell_centers = np.column_stack([column + 0.5, row + 0.5]) * cell_size
+        cells = buffer(points(cell_centers), cell_size / 2, cap_style="square")
+
+        node_x, node_y = np.meshgrid(np.arange(1, side), np.arange(1, side))
+        nodes = np.column_stack([node_x.ravel(), node_y.ravel()]) * cell_size
+        half_widths = rng.uniform(0.1, 0.6, size=len(nodes))
+        carves = buffer(points(nodes), half_widths, cap_style="square")
+
+        return GeoDataFrame(
+            {"category": rng.integers(0, 3, size=polygon_count)},
+            geometry=difference(cells, union_all(carves)),
             crs="EPSG:3857",
         )
 

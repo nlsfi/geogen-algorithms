@@ -15,6 +15,7 @@ from pytest_benchmark.fixture import BenchmarkFixture
 from shapely import (
     MultiPolygon,
     Polygon,
+    area,
     buffer,
     get_num_coordinates,
     intersects,
@@ -28,6 +29,7 @@ from geogenalg.core.geometry import (
     chaikin_smooth_keep_topology,
     concatenate_lines,
     extract_interior_rings_of_union,
+    fill_gaps,
     gaussian_smooth,
     get_line_connection_points,
     get_topological_points,
@@ -374,3 +376,27 @@ def test_union_by_predicate(
     result = benchmark(union_by_predicate, geoms, others, "intersects")
 
     assert intersects(geoms, result).all()
+
+
+@pytest.mark.benchmark
+@pytest.mark.parametrize(
+    ("feature_count"),
+    [
+        pytest.param(100, id="100"),
+        pytest.param(1_000, id="1000"),
+        pytest.param(10_000, id="10000"),
+    ],
+)
+def test_fill_gaps(
+    benchmark: BenchmarkFixture,
+    make_grid_coverage_with_gaps: Callable[..., GeoDataFrame],
+    feature_count: int,
+) -> None:
+    polygons = make_grid_coverage_with_gaps(feature_count)
+    coverage = polygons.geometry.to_numpy()
+
+    result = benchmark(
+        fill_gaps, coverage, polygons["category"].to_numpy(), gap_width=1.0
+    )
+
+    assert area(result).sum() > area(coverage).sum()
