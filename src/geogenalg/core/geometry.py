@@ -38,6 +38,7 @@ from shapely import (
     boundary,
     contains_xy,
     count_coordinates,
+    coverage_union_all,
     crosses,
     difference,
     force_2d,
@@ -47,6 +48,7 @@ from shapely import (
     get_num_coordinates,
     get_parts,
     get_point,
+    get_rings,
     get_segments,
     get_type_id,
     get_x,
@@ -64,6 +66,7 @@ from shapely import (
     make_valid,
     minimum_width,
     multilinestrings,
+    multipolygons,
     node,
     normalize,
     point_on_surface,
@@ -92,7 +95,12 @@ from geogenalg.core.exceptions import (
     InvalidGeometryError,
 )
 from geogenalg.core.graph import filter_short_chains, label_chains
-from geogenalg.core.parallel import query_tree, union_all_by_row
+from geogenalg.core.parallel import (
+    in_parallel,
+    query_tree,
+    union_all_by_group,
+    union_all_by_row,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -3944,3 +3952,180 @@ def snap_to_grid(
     coords = get_coordinates(geoms, include_z=True)
     snapped = set_coordinates(geoms, np.rint(coords / grid_size) * grid_size)
     return remove_repeated_points(snapped, tolerance=0.0)
+
+
+def fill_gaps(
+    geoms: np.ndarray,
+    priority: np.ndarray | None = None,
+    gap_width: float | None = None,
+    gap_area: float | None = None,
+    *,
+    require_both: bool = False,
+) -> np.ndarray:
+    """In a set of polygons, fill gaps between them by merging into adjacent polygons.
+
+    The input polygons have to form a valid coverage (such as the output of
+    shapely.coverage_clean) i.e., there should be no overlaps between the
+    polygons and where polygons touch they should share vertexes.
+
+    shapely.coverage_clean already can merge gaps, but it does not support
+    determining a priority on to which polygons gaps are merged; this is the
+    main reason for this function.
+
+    A gap is an area which is either enclosed by at least two polygons or the
+    area between a polygon A and a polygon B inside A's hole. Holes inside a single
+    polygon which do not contain other polygons are not considered gaps.
+
+    Only gaps which meet the `gap_width` and/or `gap_area` criteria are merged. If
+    `require_both` is True, both criteria have to be met.
+
+    Gaps are merged into an adjacent polygon. Which polygon is chosen to be merged into
+    can be controlled by `priority`; the polygon with the lowest value is chosen. In
+    case of ties, or if `priority` is None, the largest polygon is chosen.
+
+    Args:
+    ----
+        geoms: Array of polygons.
+        priority: Priority of each polygon, lower values are preferred. If
+            None, all polygons have the same priority.
+        gap_width: Maximum width of the gaps to merge. If None, width is
+            not used.
+        gap_area: Maximum area of the gaps to merge. If None, area is not
+            used.
+        require_both: If True, a gap is merged only if it satisfies both
+            `gap_width` and `gap_area`. Has no effect unless both are given.
+
+    Returns:
+    -------
+        Array of polygons with the gaps merged.
+
+    Raises:
+    ------
+        ValueError: If neither `gap_width` nor `gap_area` is given.
+
+    """
+    if gap_width is None and gap_area is None:
+        msg = "Either gap_width or gap_area must be given"
+        raise ValueError(msg)
+
+    result = geoms.copy()
+
+    if len(geoms) == 0:
+        return result
+
+    if priority is None:
+        priority = np.zeros(len(geoms))
+
+    gaps = _find_mergeable_gaps(geoms, gap_width, gap_area, require_both)
+
+    if len(gaps) == 0:
+        return result
+
+    gap_indices, polygon_indices = STRtree(geoms).query(gaps, predicate="intersects")
+
+    shares_border = (
+        in_parallel(gaps[gap_indices])
+        # ****1**** = two boundaries share at least one segment
+        .relate_pattern(geoms[polygon_indices], "****1****")
+        .resolve_numpy()
+    )
+
+    gap_indices = gap_indices[shares_border]
+    polygon_indices = polygon_indices[shares_border]
+
+    # Group by gap, then sort first by priority, then area (negate so larger
+    # area is preferred)
+    order = np.lexsort(
+        (-area(geoms[polygon_indices]), priority[polygon_indices], gap_indices)
+    )
+
+    gap_indices = gap_indices[order]
+    polygon_indices = polygon_indices[order]
+
+    # The first row of each gap group contains the best neighbor.
+    # At this point some gaps only have one neighbor, i.e. they are holes
+    # inside a single polygon. Filter out.
+    _, first_rows, neighbor_counts = np.unique(
+        gap_indices,
+        return_index=True,
+        return_counts=True,
+    )
+    merged_rows = first_rows[neighbor_counts > 1]
+
+    receiving_polygons = polygon_indices[merged_rows]
+    merged_gaps = gaps[gap_indices[merged_rows]]
+
+    # A polygon can receive multiple gaps. Sort by receiver so gaps going to
+    # the same polygon are next to each other.
+    receiver_order = np.argsort(receiving_polygons, kind="stable")
+    receivers, receiver_indices = np.unique(
+        receiving_polygons[receiver_order], return_inverse=True
+    )
+
+    gap_groups = multipolygons(merged_gaps[receiver_order], indices=receiver_indices)
+    result[receivers] = coverage_union_all(
+        np.stack([geoms[receivers], gap_groups]), axis=0
+    )
+
+    return result
+
+
+def _find_mergeable_gaps(
+    geoms: np.ndarray,
+    gap_width: float | None,
+    gap_area: float | None,
+    require_both: bool,  # noqa: FBT001
+) -> np.ndarray:
+    union_parts = get_parts(coverage_union_all(geoms))
+    rings, part_indices = get_rings(union_parts, return_index=True)
+
+    is_exterior = np.concatenate(([True], part_indices[1:] != part_indices[:-1]))
+
+    holes = polygons(rings[~is_exterior])
+    filled_parts = polygons(rings[is_exterior])
+
+    # A hole might contain polygons (f.e. recursive lakes and islands). We
+    # consider the area between the polygon-in-a-hole and the polygon which has
+    # the whole to be a gap as well.
+    hole_indices, contained_part_indices = STRtree(filled_parts).query(
+        holes, predicate="contains"
+    )
+
+    # We can't consider a hole containing other polygons as a gap directly. The
+    # holes exist as Polygon objects here. We have to add the polygons inside
+    # each hole as a hole to the Polygon representing a hole in the input
+    # polygons
+    if len(hole_indices) > 0:
+        holes_with_parts, group_starts = np.unique(hole_indices, return_index=True)
+        contained_parts = union_all_by_group(
+            filled_parts, np.split(contained_part_indices, group_starts[1:])
+        )
+        holes[holes_with_parts] = (
+            in_parallel(holes[holes_with_parts])
+            .difference(contained_parts)
+            .resolve_numpy()
+        )
+
+    # In the case a polygon-in-a-hole touches its containing polygon only at
+    # one point the difference may produce a multigeometry. Therefore extract
+    # parts.
+    gaps = get_parts(holes)
+
+    if gap_area is None:
+        is_mergeable = np.zeros(len(gaps), dtype=bool)
+        undecided = ~is_mergeable
+    else:
+        is_mergeable = area(gaps) <= gap_area
+        undecided = is_mergeable if require_both else ~is_mergeable
+
+    if gap_width is not None:
+        # We check the gap width by checking if buffering it inward erodes it
+        # completely. Benchmarks with large polygons this approach was found to
+        # be faster than maximum_inscribed_circle
+        is_mergeable[undecided] = is_empty(
+            in_parallel(gaps[undecided])
+            .buffer(-gap_width / 2, resolution=8)
+            .resolve_numpy()
+        )
+
+    return gaps[is_mergeable]

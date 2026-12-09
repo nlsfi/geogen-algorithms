@@ -99,12 +99,14 @@ linemerge
 linestring
 linestrings
 loc
+mergeable
 minlength
 multigeometries
 multilinestring
 multilinestrings
 multipoints
 multipolygon
+multipolygons
 mutex
 ndarray
 networkx

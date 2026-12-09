@@ -20,6 +20,7 @@ from shapely import (
     GeometryCollection,
     MultiPolygon,
     box,
+    coverage_clean,
     equals,
     equals_exact,
     equals_identical,
@@ -71,6 +72,7 @@ from geogenalg.core.geometry import (
     extract_interior_rings,
     extract_interior_rings_gdf,
     extract_interior_rings_of_union,
+    fill_gaps,
     gaussian_smooth,
     get_connected_segments,
     get_connected_unit_vectors,
@@ -6201,3 +6203,269 @@ def test_chains_to_lines(
         normalize(expected),
         tolerance=0,
     )
+
+
+@pytest.mark.parametrize(
+    ("coverage", "priorities", "gap_width", "expected"),
+    [
+        pytest.param(
+            [box(0, 1, 5, 5), box(5.5, 1, 10, 5), box(0, 0, 10, 1), box(0, 5, 10, 6)],
+            [2, 1, 3, 3],
+            1.0,
+            [box(0, 1, 5, 5), box(5, 1, 10, 5), box(0, 0, 10, 1), box(0, 5, 10, 6)],
+            id="gap_goes_to_lowest_priority",
+        ),
+        pytest.param(
+            [box(0, 1, 5, 5), box(5.5, 1, 10, 5), box(0, 0, 10, 1), box(0, 5, 10, 6)],
+            [1, 1, 1, 1],
+            1.0,
+            [box(0, 1, 5.5, 5), box(5.5, 1, 10, 5), box(0, 0, 10, 1), box(0, 5, 10, 6)],
+            id="priority_tie_goes_to_largest_area",
+        ),
+        pytest.param(
+            [box(0, 1, 5, 5), box(5.5, 1, 10, 5), box(0, 0, 10, 1), box(0, 5, 10, 6)],
+            None,
+            1.0,
+            [box(0, 1, 5.5, 5), box(5.5, 1, 10, 5), box(0, 0, 10, 1), box(0, 5, 10, 6)],
+            id="no_priority_goes_to_largest_area",
+        ),
+        pytest.param(
+            [box(0, 1, 5, 5), box(5.5, 1, 10, 5), box(0, 0, 10, 1), box(0, 5, 10, 6)],
+            [2, 1, 3, 3],
+            0.4,
+            [box(0, 1, 5, 5), box(5.5, 1, 10, 5), box(0, 0, 10, 1), box(0, 5, 10, 6)],
+            id="wider_gap_is_kept",
+        ),
+        pytest.param(
+            [
+                box(0, 1, 5, 5),
+                box(5.5, 1, 10, 5),
+                box(10.5, 1, 15, 5),
+                box(0, 0, 15, 1),
+                box(0, 5, 15, 6),
+            ],
+            [1, 2, 1, 3, 3],
+            1.0,
+            [
+                box(0, 1, 5.5, 5),
+                box(5.5, 1, 10, 5),
+                box(10, 1, 15, 5),
+                box(0, 0, 15, 1),
+                box(0, 5, 15, 6),
+            ],
+            id="gaps_go_to_different_polygons",
+        ),
+        pytest.param(
+            [Polygon(box(0, 0, 10, 10).exterior, [box(4, 4, 4.5, 6).exterior])],
+            [1],
+            1.0,
+            [Polygon(box(0, 0, 10, 10).exterior, [box(4, 4, 4.5, 6).exterior])],
+            id="hole_of_single_polygon_is_kept",
+        ),
+        pytest.param(
+            [box(0, 0, 5, 5), box(5.5, 0, 10, 5), box(0, 5, 10, 6)],
+            [1, 2, 3],
+            1.0,
+            [box(0, 0, 5, 5), box(5.5, 0, 10, 5), box(0, 5, 10, 6)],
+            id="unenclosed_gap_is_kept",
+        ),
+        pytest.param(
+            [
+                Polygon(box(0, 0, 10, 10).exterior, [box(3, 3, 7, 7).exterior]),
+                box(3.3, 3.3, 6.7, 6.7),
+            ],
+            [2, 1],
+            1.0,
+            [
+                Polygon(box(0, 0, 10, 10).exterior, [box(3, 3, 7, 7).exterior]),
+                box(3, 3, 7, 7),
+            ],
+            id="gap_around_island_goes_to_lowest_priority",
+        ),
+        pytest.param(
+            [
+                Polygon(box(0, 0, 10, 10).exterior, [box(3, 3, 7, 7).exterior]),
+                Polygon(box(3.3, 3.3, 6.7, 6.7).exterior, [box(4, 4, 6, 6).exterior]),
+                box(4.2, 4.2, 5.8, 5.8),
+            ],
+            [3, 1, 2],
+            1.0,
+            [
+                Polygon(box(0, 0, 10, 10).exterior, [box(3, 3, 7, 7).exterior]),
+                Polygon(box(3, 3, 7, 7).exterior, [box(4.2, 4.2, 5.8, 5.8).exterior]),
+                box(4.2, 4.2, 5.8, 5.8),
+            ],
+            id="gaps_around_nested_islands_are_filled",
+        ),
+        pytest.param(
+            [
+                Polygon(box(0, 0, 20, 20).exterior, [box(2, 2, 18, 18).exterior]),
+                Polygon(
+                    box(2.3, 2.3, 17.7, 17.7).exterior,
+                    [box(4.3, 4.3, 15.7, 15.7).exterior],
+                ),
+                Polygon(
+                    box(4.6, 4.6, 15.4, 15.4).exterior,
+                    [box(6.6, 6.6, 13.4, 13.4).exterior],
+                ),
+                Polygon(
+                    box(6.9, 6.9, 13.1, 13.1).exterior,
+                    [box(8.9, 8.9, 11.1, 11.1).exterior],
+                ),
+                box(9.2, 9.2, 10.8, 10.8),
+            ],
+            [5, 1, 4, 2, 3],
+            1.0,
+            [
+                Polygon(box(0, 0, 20, 20).exterior, [box(2, 2, 18, 18).exterior]),
+                Polygon(
+                    box(2, 2, 18, 18).exterior,
+                    [box(4.6, 4.6, 15.4, 15.4).exterior],
+                ),
+                Polygon(
+                    box(4.6, 4.6, 15.4, 15.4).exterior,
+                    [box(6.6, 6.6, 13.4, 13.4).exterior],
+                ),
+                Polygon(
+                    box(6.6, 6.6, 13.4, 13.4).exterior,
+                    [box(9.2, 9.2, 10.8, 10.8).exterior],
+                ),
+                box(9.2, 9.2, 10.8, 10.8),
+            ],
+            id="gaps_between_five_nesting_levels_are_filled",
+        ),
+        pytest.param(
+            [],
+            [],
+            1.0,
+            [],
+            id="empty_coverage",
+        ),
+    ],
+)
+def test_fill_gaps(
+    coverage: list[Polygon],
+    priorities: list[int] | None,
+    gap_width: float,
+    expected: list[Polygon],
+) -> None:
+    result = fill_gaps(
+        coverage_clean(np.array(coverage, dtype=object)),
+        None if priorities is None else np.array(priorities),
+        gap_width=gap_width,
+    )
+
+    assert equals(result, np.array(expected, dtype=object)).all()
+
+
+@pytest.mark.parametrize(
+    ("gap_width", "gap_area", "require_both", "expected_receiver"),
+    [
+        pytest.param(
+            1.0,
+            None,
+            False,
+            Polygon(
+                [
+                    (0, 1),
+                    (1, 1),
+                    (1, 1.6),
+                    (2.2, 1.6),
+                    (2.2, 1),
+                    (5.5, 1),
+                    (5.5, 5),
+                    (0, 5),
+                ]
+            ),
+            id="width_only_merges_narrow_gap",
+        ),
+        pytest.param(
+            None,
+            1.5,
+            False,
+            Polygon(
+                [(0, 1), (1, 1), (1, 0.4), (2.2, 0.4), (2.2, 1), (5, 1), (5, 5), (0, 5)]
+            ),
+            id="area_only_merges_small_gap",
+        ),
+        pytest.param(
+            1.0,
+            1.5,
+            False,
+            Polygon(
+                [
+                    (0, 1),
+                    (1, 1),
+                    (1, 0.4),
+                    (2.2, 0.4),
+                    (2.2, 1),
+                    (5.5, 1),
+                    (5.5, 5),
+                    (0, 5),
+                ]
+            ),
+            id="either_criterion_merges_both_gaps",
+        ),
+        pytest.param(
+            1.0,
+            1.5,
+            True,
+            Polygon(
+                [(0, 1), (1, 1), (1, 1.6), (2.2, 1.6), (2.2, 1), (5, 1), (5, 5), (0, 5)]
+            ),
+            id="require_both_merges_neither_gap",
+        ),
+    ],
+)
+def test_fill_gaps_with_area_and_width(
+    gap_width: float | None,
+    gap_area: float | None,
+    require_both: bool,
+    expected_receiver: Polygon,
+) -> None:
+    bottom_polygon = Polygon(
+        [(0, 0), (10, 0), (10, 1), (2.2, 1), (2.2, 0.4), (1, 0.4), (1, 1), (0, 1)]
+    )
+    coverage = coverage_clean(
+        np.array(
+            [
+                Polygon(
+                    [
+                        (0, 1),
+                        (1, 1),
+                        (1, 1.6),
+                        (2.2, 1.6),
+                        (2.2, 1),
+                        (5, 1),
+                        (5, 5),
+                        (0, 5),
+                    ]
+                ),
+                box(5.5, 1, 10, 5),
+                bottom_polygon,
+                box(0, 5, 10, 6),
+            ],
+            dtype=object,
+        )
+    )
+
+    result = fill_gaps(
+        coverage,
+        np.array([1, 2, 3, 3]),
+        gap_width=gap_width,
+        gap_area=gap_area,
+        require_both=require_both,
+    )
+
+    expected = np.array(
+        [expected_receiver, box(5.5, 1, 10, 5), bottom_polygon, box(0, 5, 10, 6)],
+        dtype=object,
+    )
+    assert equals(result, expected).all()
+
+
+def test_fill_gaps_without_criteria_raises() -> None:
+    with pytest.raises(
+        ValueError, match=re.escape("Either gap_width or gap_area must be given")
+    ):
+        fill_gaps(np.array([box(0, 0, 1, 1)], dtype=object))
