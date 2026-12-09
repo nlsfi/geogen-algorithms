@@ -634,3 +634,19 @@ def test_query_tree(
     result = query_tree(tree, np.array(query_geoms, dtype=object), **kwargs)
 
     np.testing.assert_array_equal(result, expected)
+
+
+def test_relate_pattern():
+    boxes = np.array([box(0, 0, 1, 1)] * 3, dtype=object)
+    neighbors = np.array(
+        [
+            box(1, 0, 2, 1),
+            box(1, 1, 2, 2),
+            box(5, 5, 6, 6),
+        ],
+        dtype=object,
+    )
+
+    result = in_parallel(boxes).relate_pattern(neighbors, "****1****").resolve_numpy()
+
+    assert result.tolist() == [True, False, False]

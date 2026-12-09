@@ -27,6 +27,7 @@ from shapely import (
     convex_hull,
     difference,
     intersection,
+    relate_pattern,
     symmetric_difference,
     union_all,
     within,
@@ -305,6 +306,14 @@ class ParallelGeometryProcess:
     ) -> ParallelGeometryProcess:
         """Run shapely within in parallel."""
         return self._run(within, other)
+
+    def relate_pattern(
+        self,
+        other: BaseGeometry | np.ndarray | GeoSeries,
+        pattern: str,
+    ) -> ParallelGeometryProcess:
+        """Run shapely relate_pattern in parallel."""
+        return self._run(relate_pattern, other, pattern)
 
     def clip_by_rect(
         self,
