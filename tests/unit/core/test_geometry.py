@@ -25,6 +25,7 @@ from shapely import (
     equals_exact,
     equals_identical,
     from_wkt,
+    get_coordinates,
     length,
     normalize,
     to_wkt,
@@ -5799,7 +5800,7 @@ def test_extend_lines_to_nearest_warns_on_merge_failure():
     (
         "geoms",
         "grid_size",
-        "expected_postgis",
+        "expected_postgis_pre_3_6",
         "expected_geos",
     ),
     [
@@ -6047,14 +6048,106 @@ def test_extend_lines_to_nearest_warns_on_merge_failure():
 def test_snap_to_grid(
     geoms: list[BaseGeometry | None],
     grid_size: float,
-    expected_postgis: list[BaseGeometry | None],
+    expected_postgis_pre_3_6: list[BaseGeometry | None],
     expected_geos: list[BaseGeometry | None],
 ):
-    for mode, expected in (("postgis", expected_postgis), ("geos", expected_geos)):
+    for mode, expected in (
+        ("postgis_pre_3_6", expected_postgis_pre_3_6),
+        ("geos", expected_geos),
+    ):
         actual = snap_to_grid(np.array(geoms), grid_size, mode=mode)
         assert len(actual) == len(expected)
         for a, e in zip(actual, expected, strict=True):
             assert (a is None and e is None) or equals_identical(a, e)
+
+
+@pytest.mark.parametrize("mode", ["postgis", "postgis_pre_3_6", "geos"])
+@pytest.mark.parametrize(
+    "geom",
+    [
+        pytest.param(Point(-0.0003, -0.0002, -0.0004), id="point_3d"),
+        pytest.param(Point(-0.0003, 1.0), id="point_2d"),
+        pytest.param(
+            Polygon([(-0.0001, 0.0, -0.0003), (1.0, 0.0, 1.0), (1.0, 1.0, -0.0)]),
+            id="polygon_3d",
+        ),
+        pytest.param(LineString([(-0.0, 0.0), (1.0, -0.0)]), id="negative_zero_input"),
+    ],
+)
+def test_snap_to_grid_values_rounding_to_zero_returns_positive_zero(
+    geom: BaseGeometry,
+    mode: Literal["postgis", "postgis_pre_3_6", "geos"],
+):
+    snapped = snap_to_grid(np.array([geom]), 0.001, mode=mode)
+
+    coords = get_coordinates(snapped, include_z=True)
+    assert not np.any(np.signbit(coords[~np.isnan(coords)]))
+
+
+@pytest.mark.parametrize("mode", ["postgis", "postgis_pre_3_6"])
+@pytest.mark.parametrize(
+    ("geom", "expected"),
+    [
+        pytest.param(
+            Polygon([(0.0001, 0.0001), (0.0002, 0.0001), (0.0002, 0.0002)]),
+            Polygon(),
+            id="polygon_smaller_than_grid",
+        ),
+        pytest.param(
+            Polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 0.0002)]),
+            Polygon(),
+            id="sliver_polygon",
+        ),
+        pytest.param(
+            Polygon(
+                [
+                    (0.0, 0.0, 1.0),
+                    (10.0, 0.0, 1.0),
+                    (10.0, 10.0, 1.0),
+                    (0.0, 10.0, 1.0),
+                ],
+                [[(1.0, 1.0, 1.0), (1.0002, 1.0, 1.0), (1.0002, 1.0002, 1.0)]],
+            ),
+            Polygon(
+                [(0.0, 0.0, 1.0), (10.0, 0.0, 1.0), (10.0, 10.0, 1.0), (0.0, 10.0, 1.0)]
+            ),
+            id="collapsing_hole",
+        ),
+        pytest.param(
+            LineString([(0.0, 0.0), (0.0002, 0.0001)]),
+            LineString(),
+            id="line",
+        ),
+        pytest.param(
+            MultiPolygon(
+                [
+                    Polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]),
+                    Polygon([(5.0, 5.0), (5.0002, 5.0), (5.0002, 5.0002)]),
+                ]
+            ),
+            MultiPolygon([Polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)])]),
+            id="multipolygon_part",
+        ),
+        pytest.param(
+            GeometryCollection(
+                [
+                    Point(3.0, 3.0),
+                    LineString([(0.0, 0.0), (0.0001, 0.0)]),
+                ]
+            ),
+            GeometryCollection([Point(3.0, 3.0)]),
+            id="collection_part",
+        ),
+    ],
+)
+def test_snap_to_grid_postgis_collapsing_parts_are_removed(
+    geom: BaseGeometry,
+    expected: BaseGeometry,
+    mode: Literal["postgis", "postgis_pre_3_6"],
+):
+    snapped = snap_to_grid(np.array([geom]), 0.001, mode=mode)
+
+    assert equals_identical(snapped[0], expected)
 
 
 def _ridge_set(vertices: np.ndarray, ridges: np.ndarray) -> set[frozenset]:
@@ -6469,3 +6562,67 @@ def test_fill_gaps_without_criteria_raises() -> None:
         ValueError, match=re.escape("Either gap_width or gap_area must be given")
     ):
         fill_gaps(np.array([box(0, 0, 1, 1)], dtype=object))
+
+
+@pytest.mark.parametrize(
+    ("geom", "grid_size", "expected"),
+    [
+        pytest.param(
+            Point(7.789, -7.789),
+            0.1,
+            Point(7.8, -7.8),
+            id="decimeters",
+        ),
+        pytest.param(
+            Point(235557.167, 6711231.685, 2.756),
+            0.001,
+            Point(235557.167, 6711231.685, 2.7560000000000002),
+            id="xy_by_scale_z_by_grid_size",
+        ),
+        pytest.param(
+            Point(7.789, 4.4, 5.6),
+            1.0000001,
+            Point(8.0, 4.0, 6.0000006),
+            id="grid_size_near_integer",
+        ),
+    ],
+)
+def test_snap_to_grid_postgis_matches_postgis_3_6_rounding(
+    geom: BaseGeometry,
+    grid_size: float,
+    expected: BaseGeometry,
+):
+    snapped = snap_to_grid(np.array([geom]), grid_size, mode="postgis")
+
+    assert equals_identical(snapped[0], expected)
+
+
+@pytest.mark.parametrize("mode", ["postgis", "postgis_pre_3_6"])
+@pytest.mark.parametrize(
+    ("geom", "expected"),
+    [
+        pytest.param(
+            LineString([(0.0, 0.0, 1.0), (0.0001, 0.0, 2.0), (1.0, 1.0, 3.0)]),
+            LineString([(0.0, 0.0, 1.0), (0.0, 0.0, 2.0), (1.0, 1.0, 3.0)]),
+            id="line_point_differing_in_z_is_kept",
+        ),
+        pytest.param(
+            LineString([(0.0, 0.0, 1.0), (0.0001, 0.0, 1.0), (1.0, 1.0, 3.0)]),
+            LineString([(0.0, 0.0, 1.0), (1.0, 1.0, 3.0)]),
+            id="line_point_repeated_in_xyz_is_removed",
+        ),
+        pytest.param(
+            Polygon([(0.0, 0.0, 1.0), (1.0, 0.0, 1.0), (1.0, 0.0001, 2.0)]),
+            Polygon([(0.0, 0.0, 1.0), (1.0, 0.0, 1.0), (1.0, 0.0, 2.0)]),
+            id="ring_differing_in_z_does_not_collapse",
+        ),
+    ],
+)
+def test_snap_to_grid_postgis_repeated_points_compare_z(
+    geom: BaseGeometry,
+    expected: BaseGeometry,
+    mode: Literal["postgis", "postgis_pre_3_6"],
+):
+    snapped = snap_to_grid(np.array([geom]), 0.001, mode=mode)
+
+    assert equals_identical(snapped[0], expected)
