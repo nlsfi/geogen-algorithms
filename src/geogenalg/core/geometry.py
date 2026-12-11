@@ -3968,7 +3968,7 @@ def fill_gaps(
     shapely.coverage_clean) i.e., there should be no overlaps between the
     polygons and where polygons touch they should share vertexes.
 
-    shapely.coverage_clean already can merge gaps, but it does not support
+    shapely.coverage_clean already can fill gaps, but it does not support
     determining a priority on to which polygons gaps are merged; this is the
     main reason for this function.
 
@@ -3976,7 +3976,7 @@ def fill_gaps(
     area between a polygon A and a polygon B inside A's hole. Holes inside a single
     polygon which do not contain other polygons are not considered gaps.
 
-    Only gaps which meet the `gap_width` and/or `gap_area` criteria are merged. If
+    Only gaps which meet the `gap_width` and/or `gap_area` criteria are filled. If
     `require_both` is True, both criteria have to be met.
 
     Gaps are merged into an adjacent polygon. Which polygon is chosen to be merged into
