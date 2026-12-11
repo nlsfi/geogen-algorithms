@@ -719,6 +719,9 @@ def test_result_coordinate_precision_mode(monkeypatch: pytest.MonkeyPatch) -> No
     postgis_out = MockAlg(result_coordinate_precision=0.001).execute(gdf).geometry
     assert equals_identical(postgis_out.iloc[0], Point(0.0, 0.002, 0.004))
 
+    monkeypatch.setenv("GEOGENALG_RESULT_COORDINATE_PRECISION_MODE", "postgis_pre_3_6")
+    assert MockAlg().result_coordinate_precision_mode == "postgis_pre_3_6"
+
     # Explicit parameter overrides env variable
     override_out = (
         MockAlg(
@@ -737,3 +740,31 @@ def test_result_coordinate_precision_mode(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("GEOGENALG_RESULT_COORDINATE_PRECISION_MODE", "invalid")
     with pytest.raises(ValueError, match="GEOGENALG_RESULT_COORDINATE_PRECISION_MODE"):
         MockAlg()
+
+
+@pytest.mark.parametrize("mode", ["postgis", "postgis_pre_3_6", "geos"])
+def test_result_coordinate_precision_collapsed_geometries_are_dropped(
+    mode: Literal["postgis", "postgis_pre_3_6", "geos"],
+) -> None:
+    @supports_identity
+    class MockAlg(BaseAlgorithm):
+        valid_input_geometry_types: ClassVar = {"Polygon"}
+
+        def _execute(self, data, reference_data):  # noqa: ARG002, ANN001, ANN202
+            return data
+
+    gdf = GeoDataFrame(
+        geometry=[
+            Polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]),
+            Polygon([(5.0, 5.0), (5.0002, 5.0), (5.0002, 5.0002)]),
+        ],
+        index=Index(["kept", "collapsed"], dtype="string"),
+        crs="EPSG:3067",
+    )
+
+    result = MockAlg(
+        result_coordinate_precision=0.001,
+        result_coordinate_precision_mode=mode,
+    ).execute(gdf)
+
+    assert result.index.tolist() == ["kept"]
