@@ -3905,7 +3905,7 @@ def extend_lines_to_nearest(  # noqa: PLR0913
 def snap_to_grid(
     geoms: np.ndarray,
     grid_size: float,
-    mode: Literal["postgis", "geos"] = "geos",
+    mode: Literal["postgis", "postgis_pre_3_6", "geos"] = "geos",
 ) -> np.ndarray:
     """Snaps vertices to a grid of given precision.
 
@@ -3944,14 +3944,40 @@ def snap_to_grid(
             coords[has_z, 2] = get_x(
                 set_precision(points(coords[has_z, 2], 0.0), grid_size)
             )
-            out = set_coordinates(out, coords)
 
-        return out
+        return set_coordinates(out, coords + 0.0)
 
-    # postgis
     coords = get_coordinates(geoms, include_z=True)
-    snapped = set_coordinates(geoms, np.rint(coords / grid_size) * grid_size)
-    return remove_repeated_points(snapped, tolerance=0.0)
+    if mode == "postgis":
+        # PostGIS >= 3.6 rounds x and y differently when grid_size is < 1
+        step = 1 / grid_size if grid_size < 1 else grid_size
+
+        if abs(step - np.rint(step)) < 1e-6:  # noqa: PLR2004
+            step = float(np.rint(step))
+        if grid_size < 1:
+            coords[:, :2] = np.rint(coords[:, :2] * step) / step
+        else:
+            coords[:, :2] = np.rint(coords[:, :2] / step) * step
+
+        coords[:, 2] = np.rint(coords[:, 2] / grid_size) * grid_size
+    else:
+        coords = np.rint(coords / grid_size) * grid_size
+
+    # To match postgis behavior exactly do + 0.0 (grid origin). This also
+    # changes -0.0 values to 0.0
+    snapped = set_coordinates(geoms, coords + 0.0)
+
+    # To match postgis remove repeated points.
+    # This may cause lines and rings to collapse, remove those parts.
+    xy, geom_indices = get_coordinates(snapped, return_index=True)
+    repeated = np.all(xy[1:] == xy[:-1], axis=1) & (
+        geom_indices[1:] == geom_indices[:-1]
+    )
+    result = snapped.copy()
+    for geom_index in np.unique(geom_indices[1:][repeated]):
+        result[geom_index] = _remove_collapsed_parts(snapped[geom_index])
+
+    return result
 
 
 def fill_gaps(
@@ -4129,3 +4155,29 @@ def _find_mergeable_gaps(
         )
 
     return gaps[is_mergeable]
+
+
+def _remove_collapsed_parts(geom: BaseGeometry) -> BaseGeometry:
+    if geom.is_empty:
+        return geom
+
+    if isinstance(geom, LineString):
+        coords = get_coordinates(geom, include_z=geom.has_z)
+        is_repeated = np.all(coords[1:] == coords[:-1], axis=1)
+        coords = np.delete(coords, np.flatnonzero(is_repeated) + 1, axis=0)
+        min_points = 4 if isinstance(geom, LinearRing) else 2
+        return type(geom)(coords if len(coords) >= min_points else None)
+
+    if isinstance(geom, Polygon):
+        shell, *holes = [
+            _remove_collapsed_parts(ring) for ring in [geom.exterior, *geom.interiors]
+        ]
+        if shell.is_empty:
+            return Polygon()
+        return Polygon(shell, [hole for hole in holes if not hole.is_empty])  # ty: ignore[invalid-argument-type]
+
+    if isinstance(geom, BaseMultipartGeometry):
+        parts = [_remove_collapsed_parts(part) for part in geom.geoms]
+        return type(geom)([part for part in parts if not part.is_empty])  # ty: ignore[too-many-positional-arguments]
+
+    return geom

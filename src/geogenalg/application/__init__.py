@@ -86,7 +86,9 @@ def _default_result_coordinate_precision() -> float | None:
     return precision
 
 
-def _default_result_coordinate_precision_mode() -> Literal["geos", "postgis"]:
+def _default_result_coordinate_precision_mode() -> Literal[
+    "geos", "postgis", "postgis_pre_3_6"
+]:
     value = os.environ.get(
         GEOGENALG_RESULT_COORDINATE_PRECISION_MODE_ENV_VAR, ""
     ).strip()
@@ -97,10 +99,13 @@ def _default_result_coordinate_precision_mode() -> Literal["geos", "postgis"]:
     if value == "postgis":
         return "postgis"
 
+    if value == "postgis_pre_3_6":
+        return "postgis_pre_3_6"
+
     msg = (
         f"Invalid value {value!r} for "
         f"{GEOGENALG_RESULT_COORDINATE_PRECISION_MODE_ENV_VAR}, "
-        "expected one of geos, postgis."
+        "expected one of geos, postgis, postgis_pre_3_6."
     )
     raise ValueError(msg)
 
@@ -124,8 +129,8 @@ class BaseAlgorithm(ABC, BaseModel):
         default_factory=_default_result_coordinate_precision, gt=0
     )
     """If not None, result coordinate is set to this grid size."""
-    result_coordinate_precision_mode: Literal["geos", "postgis"] = Field(
-        default_factory=_default_result_coordinate_precision_mode
+    result_coordinate_precision_mode: Literal["geos", "postgis", "postgis_pre_3_6"] = (
+        Field(default_factory=_default_result_coordinate_precision_mode)
     )
     """Rounding mode used when snapping result coordinates to grid."""
     valid_input_geometry_types: ClassVar[AbstractSet[ShapelyGeometryTypeString]] = set()
@@ -187,6 +192,7 @@ class BaseAlgorithm(ABC, BaseModel):
                 self.result_coordinate_precision,
                 mode=self.result_coordinate_precision_mode,
             )
+            output = output.loc[~output.geometry.is_empty]
 
         if not output.geometry.is_valid.all() or not output.geometry.is_simple.all():
             warn(
