@@ -401,6 +401,16 @@ def build_app() -> None:
                     "by appending str: in front of the integer, i.e. str:10."
                 ),
             ),
+            tuple[int, ...]: TransformedTypeInformation(
+                transformed_type=list[int],
+                custom_default=(),
+                extra_parse_help="Can be specified multiple times.",
+            ),
+            tuple[float, ...]: TransformedTypeInformation(
+                transformed_type=list[float],
+                custom_default=(),
+                extra_parse_help="Can be specified multiple times.",
+            ),
         }
 
         docstrings = get_basealgorithm_attribute_docstrings(alg)
