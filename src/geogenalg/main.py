@@ -316,8 +316,6 @@ def build_app() -> None:
         "watercourse_areas": GeneralizeWaterCourseAreas,
         "watercourse_lines": GeneralizeWaterCourseLines,
         "water_areas": GeneralizeWaterAreas,
-        "thin_points": ThinPoints,
-        "navigation_marks": GeneralizeNavigationMarks,
         "road_network": GeneralizeRoadNetwork,
     }
 
