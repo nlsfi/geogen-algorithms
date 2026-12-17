@@ -700,9 +700,13 @@ def reconcile_lines_to_reference_algorithm() -> ReconcileLinesToReference:
 def road_network_input(algorithm_testdata_path: Path) -> TestInputData:
     gpkg = GeoPackagePath(algorithm_testdata_path / "road_network.gpkg")
     return TestInputData(
-        input_uri=gpkg.to_input("road_network"),
+        input_uri=[
+            gpkg.to_input("drive_paths"),
+            gpkg.to_input("shared_path_link"),
+            gpkg.to_input("path"),
+        ],
         control_uri=gpkg.to_input("control"),
-        unique_id_column="mtk_id",
+        unique_id_column="mapdata_50k_id",
         reference_uris={
             "roads": gpkg.to_input("roads"),
         },
@@ -712,10 +716,15 @@ def road_network_input(algorithm_testdata_path: Path) -> TestInputData:
 @pytest.fixture
 def road_network_algorithm() -> GeneralizeRoadNetwork:
     return GeneralizeRoadNetwork(
-        buffer_size=100.0,
-        length_threshold=50.0,
-        road_type_column="kohdeluokka",
-        road_classes=(12141, 12316, 12314, 12313),
-        keep_unhandled=False,
+        buffer_size=250.0,
+        road_class_columns=(
+            "road_link_road_class_id",
+            "shared_path_link_class_id",
+            "path_type_id",
+        ),
+        length_thresholds=(500.0, 500.0, 500.0),
+        kept_road_cost_factor=1.0,
+        discarded_road_cost_factors=(2.0, 4.0, 5.0),
+        detour_min_lengths=(4000.0, 4000.0, 4000.0),
         reference_key="roads",
     )

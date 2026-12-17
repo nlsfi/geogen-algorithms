@@ -3101,6 +3101,7 @@ def build_collinear_chains(
 def get_contiguous_line_components(
     geoms: np.ndarray,
     precision: int | None = 6,
+    break_points: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Identify contiguous sets of LineStrings.
 
@@ -3117,6 +3118,7 @@ def get_contiguous_line_components(
         precision: Number of decimal places used to round endpoint coordinates
             before comparing them. Use None for exact coordinate matching.
             Rounding does not modify the input geometries.
+        break_points: NumPy array of Points where a contiguous line always ends.
 
     Returns:
     -------
@@ -3138,6 +3140,8 @@ def get_contiguous_line_components(
     start_indexes = cumulative_sum - coordinate_count
     end_indexes = cumulative_sum - 1
     coords = np.vstack([coords[start_indexes], coords[end_indexes]])
+    if break_points is not None:
+        coords = np.vstack([coords, get_coordinates(break_points)])
 
     if precision is not None:
         coords = np.round(coords, precision)
@@ -3151,17 +3155,20 @@ def get_contiguous_line_components(
     # Assign id to each coordinate pair, with duplicates sharing an id
     _, node_ids = np.unique(structured_coords, return_inverse=True)
 
-    # Build graph edges from indices
-    u, v = node_ids[:n], node_ids[n:]
+    # Build graph edges from indices. Ids after line endpoints are break points
+    u, v = node_ids[:n], node_ids[n : 2 * n]
+    break_node_ids = node_ids[2 * n :]
 
     n_nodes = node_ids.max() + 1
 
-    node_degrees = np.bincount(node_ids, minlength=n_nodes)
+    node_degrees = np.bincount(node_ids[: 2 * n], minlength=n_nodes)
 
     # Split the graph at junctions and deadends by assigning a new unique node
     # id, isolating contiguous line segments.
-    mask_u = node_degrees[u] != 2  # noqa: PLR2004
-    mask_v = node_degrees[v] != 2  # noqa: PLR2004
+    is_chain_end = node_degrees != 2  # noqa: PLR2004
+    is_chain_end[break_node_ids] = True
+    mask_u = is_chain_end[u]
+    mask_v = is_chain_end[v]
 
     next_id = n_nodes
 

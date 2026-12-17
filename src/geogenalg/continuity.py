@@ -1116,6 +1116,18 @@ def count_connections(
     return gdf
 
 
+def get_end_nodes(
+    line: LineString,
+) -> tuple[tuple[float, float], tuple[float, float]]:
+    """Return graph node keys for the start and end points of a line."""
+    start = get_point(force_2d(line), 0)
+    end = get_point(force_2d(line), -1)
+    return (
+        (round(start.x, 3), round(start.y, 3)),
+        (round(end.x, 3), round(end.y, 3)),
+    )
+
+
 def gdf_to_networkx_graph(
     input_gdf: GeoDataFrame,
     *,
@@ -1157,10 +1169,7 @@ def gdf_to_networkx_graph(
             )
             continue
 
-        start_point = get_point(force_2d(geometry), 0)
-        end_point = get_point(force_2d(geometry), -1)
-        start = (round(start_point.x, 3), round(start_point.y, 3))
-        end = (round(end_point.x, 3), round(end_point.y, 3))
+        start, end = get_end_nodes(geometry)
 
         data = {
             "geometry": geometry,

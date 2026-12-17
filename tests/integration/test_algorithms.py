@@ -604,6 +604,11 @@ def test_generalize_road_network(
         check_missing_reference=True,
         algorithm=road_network_algorithm,
         dummy_data_mandatory_columns=frozenset(
-            ["kohdeluokka", "mtk_id"],
+            [
+                "mapdata_50k_id",
+                "road_link_road_class_id",
+                "shared_path_link_class_id",
+                "path_type_id",
+            ],
         ),
     ).run()
