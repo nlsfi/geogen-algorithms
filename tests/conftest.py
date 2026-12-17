@@ -25,6 +25,7 @@ from geogenalg.application.generalize_polygons_to_points import (
 )
 from geogenalg.application.generalize_power_lines import GeneralizePowerLines
 from geogenalg.application.generalize_railroads import GeneralizeRailroads
+from geogenalg.application.generalize_road_network import GeneralizeRoadNetwork
 from geogenalg.application.generalize_roads import GeneralizeRoads
 from geogenalg.application.generalize_shared_paths import GeneralizeSharedPaths
 from geogenalg.application.generalize_slopelines import GeneralizeSlopeLines
@@ -692,4 +693,38 @@ def reconcile_lines_to_reference_algorithm() -> ReconcileLinesToReference:
         disallow_non_simple=False,
         reference_key_previous_scale="previous_scale",
         reference_key_target="target",
+    )
+
+
+@pytest.fixture
+def road_network_input(algorithm_testdata_path: Path) -> TestInputData:
+    gpkg = GeoPackagePath(algorithm_testdata_path / "road_network.gpkg")
+    return TestInputData(
+        input_uri=[
+            gpkg.to_input("drive_paths"),
+            gpkg.to_input("shared_path_link"),
+            gpkg.to_input("path"),
+        ],
+        control_uri=gpkg.to_input("control"),
+        unique_id_column="mapdata_50k_id",
+        reference_uris={
+            "roads": gpkg.to_input("roads"),
+        },
+    )
+
+
+@pytest.fixture
+def road_network_algorithm() -> GeneralizeRoadNetwork:
+    return GeneralizeRoadNetwork(
+        buffer_size=250.0,
+        road_class_columns=(
+            "road_link_road_class_id",
+            "shared_path_link_class_id",
+            "path_type_id",
+        ),
+        length_thresholds=(500.0, 500.0, 500.0),
+        kept_road_cost_factor=1.0,
+        discarded_road_cost_factors=(2.0, 4.0, 5.0),
+        detour_min_lengths=(4000.0, 4000.0, 4000.0),
+        reference_key="roads",
     )

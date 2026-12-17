@@ -6,13 +6,15 @@
 
 
 import numpy as np
-from geopandas import GeoDataFrame
+from geopandas import GeoDataFrame, GeoSeries
 from pandas.api.types import is_string_dtype
 from shapely import (
     LineString,
     get_coordinates,
+    get_point,
     line_interpolate_point,
     line_locate_point,
+    points,
 )
 from shapely.geometry import MultiLineString
 
@@ -209,3 +211,65 @@ def split_lines_by_points(  # noqa: PLR0915
     out.geometry = new_geoms
 
     return out
+
+
+def split_lines_at_junctions(
+    lines: GeoDataFrame | GeoSeries,
+    other_lines: GeoDataFrame | GeoSeries | None = None,
+    *,
+    precision: int = 3,
+) -> GeoSeries:
+    """Split lines at the points where they meet each other or other lines.
+
+    A line is split where the end of another line touches it and at vertices
+    it shares with another line. Lines that cross without a shared vertex are
+    not split.
+
+    Explodes multipart geometries in input lines.
+
+    Args:
+    ----
+        lines: The lines to split.
+        other_lines: Optional lines that split ``lines`` but are not split
+            themselves.
+        precision: Precision threshold for determining if vertices are close
+            enough to each other to be considered shared.
+
+    Returns:
+    -------
+        LineString parts in order along each original line. Parts keep the
+        index of their original line.
+
+    """
+    line_parts = lines.geometry.explode(index_parts=False)
+    all_lines = line_parts.to_numpy()
+    if other_lines is not None:
+        all_lines = np.concatenate(
+            [all_lines, other_lines.geometry.explode(index_parts=False).to_numpy()]
+        )
+
+    # Vertices that occur more than once. Rounding is only used for comparing,
+    # so that the lines are split exactly at their vertices.
+    vertices = get_coordinates(all_lines)
+    _, vertex_ids, counts = np.unique(
+        np.round(vertices, precision), axis=0, return_inverse=True, return_counts=True
+    )
+    is_shared = counts[vertex_ids.ravel()] > 1
+
+    split_points = GeoDataFrame(
+        geometry=np.concatenate(
+            [
+                get_point(all_lines, 0),
+                get_point(all_lines, -1),
+                points(vertices[is_shared]),
+            ]
+        ),
+        crs=line_parts.crs,
+    )
+
+    split_lines = split_lines_by_points(
+        GeoDataFrame(geometry=line_parts),
+        split_points,
+        max_distance=10.0**-precision,
+    )
+    return split_lines.geometry.explode(index_parts=False)

@@ -6,8 +6,8 @@
 import re
 
 import pytest
-from geopandas import GeoDataFrame
-from geopandas.testing import assert_geodataframe_equal
+from geopandas import GeoDataFrame, GeoSeries
+from geopandas.testing import assert_geodataframe_equal, assert_geoseries_equal
 from shapely import (
     LineString,
     MultiLineString,
@@ -19,6 +19,7 @@ from shapely import (
 
 from geogenalg.split import (
     explode_and_hash_id,
+    split_lines_at_junctions,
     split_lines_by_points,
 )
 
@@ -571,3 +572,100 @@ def test_split_lines_by_points(
     )
 
     assert_geodataframe_equal(result, expected_gdf)
+
+
+@pytest.mark.parametrize(
+    ("lines", "other_lines", "expected"),
+    [
+        pytest.param(
+            GeoSeries(
+                [
+                    LineString([[0, 0], [10, 0]]),
+                    LineString([[5, 0], [5, 5]]),
+                ],
+                index=["a", "b"],
+            ),
+            None,
+            GeoSeries(
+                [
+                    LineString([[0, 0], [5, 0]]),
+                    LineString([[5, 0], [10, 0]]),
+                    LineString([[5, 0], [5, 5]]),
+                ],
+                index=["a", "a", "b"],
+            ),
+            id="line_end_on_line",
+        ),
+        pytest.param(
+            GeoSeries(
+                [
+                    LineString([[0, 0], [5, 0], [10, 0]]),
+                    LineString([[5, -5], [5, 0], [5, 5]]),
+                ],
+                index=["a", "b"],
+            ),
+            None,
+            GeoSeries(
+                [
+                    LineString([[0, 0], [5, 0]]),
+                    LineString([[5, 0], [10, 0]]),
+                    LineString([[5, -5], [5, 0]]),
+                    LineString([[5, 0], [5, 5]]),
+                ],
+                index=["a", "a", "b", "b"],
+            ),
+            id="shared_vertex",
+        ),
+        pytest.param(
+            GeoSeries(
+                [
+                    LineString([[0, 0], [10, 0]]),
+                    LineString([[5, -5], [5, 5]]),
+                ],
+                index=["a", "b"],
+            ),
+            None,
+            GeoSeries(
+                [
+                    LineString([[0, 0], [10, 0]]),
+                    LineString([[5, -5], [5, 5]]),
+                ],
+                index=["a", "b"],
+            ),
+            id="crossing_without_shared_vertex",
+        ),
+        pytest.param(
+            GeoSeries([LineString([[0, 0], [10, 0]])], index=["a"]),
+            GeoSeries([LineString([[4, 0], [4, 5], [6, 5], [6, 0]])], index=["x"]),
+            GeoSeries(
+                [
+                    LineString([[0, 0], [4, 0]]),
+                    LineString([[4, 0], [6, 0]]),
+                    LineString([[6, 0], [10, 0]]),
+                ],
+                index=["a", "a", "a"],
+            ),
+            id="other_lines_split_but_are_not_returned",
+        ),
+        pytest.param(
+            GeoSeries([LineString([[0, 0], [10, 0]])], index=["a"]),
+            GeoSeries([LineString([[5, 0.0004], [5, 5]])], index=["x"]),
+            GeoSeries(
+                [
+                    LineString([[0, 0], [5, 0]]),
+                    LineString([[5, 0], [10, 0]]),
+                ],
+                index=["a", "a"],
+            ),
+            id="line_end_within_precision",
+        ),
+    ],
+)
+def test_split_lines_at_junctions(
+    lines: GeoSeries,
+    other_lines: GeoSeries | None,
+    expected: GeoSeries,
+):
+    result = split_lines_at_junctions(lines, other_lines, precision=3)
+
+    assert_geoseries_equal(result, expected)
